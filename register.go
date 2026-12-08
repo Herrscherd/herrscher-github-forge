@@ -24,6 +24,7 @@ func init() {
 		Forge: func(_ context.Context, _ contracts.PluginConfig, host contracts.ForgeHost, creds contracts.ForgeCredentials) (contracts.Forge, error) {
 			return newForgeFor(host, creds)
 		},
+		Connector: Connector(),
 	})
 }
 
