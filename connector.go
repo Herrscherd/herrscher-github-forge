@@ -16,9 +16,10 @@ func Connector() *contracts.Connector {
 
 func connectionKind() contracts.ConnectorKind {
 	return contracts.ConnectorKind{
-		Name:   kind,
-		Help:   "github.kind." + kind,
-		SignIn: contracts.SignInKeys,
+		Name:        kind,
+		Help:        "github.kind." + kind,
+		SignIn:      contracts.SignInInteractive,
+		Interactive: signInDevice,
 		Settings: []contracts.ConnectorSetting{{
 			Key:    settingToken,
 			Help:   "github.setting.token",
