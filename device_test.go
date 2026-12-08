@@ -40,7 +40,9 @@ func (s *deviceServer) handler(t *testing.T) http.Handler {
 		if s.codeBody == "" {
 			s.codeBody = `{"device_code":"device-secret","user_code":"ABCD-1234","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}`
 		}
-		fmt.Fprint(w, s.codeBody)
+		if _, err := fmt.Fprint(w, s.codeBody); err != nil {
+			t.Errorf("write the device code: %v", err)
+		}
 	})
 	mux.HandleFunc("POST "+deviceGrantPath, func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
@@ -54,7 +56,9 @@ func (s *deviceServer) handler(t *testing.T) http.Handler {
 			reply = s.replies[0]
 			s.replies = s.replies[1:]
 		}
-		fmt.Fprint(w, reply)
+		if _, err := fmt.Fprint(w, reply); err != nil {
+			t.Errorf("write the grant reply: %v", err)
+		}
 	})
 	return mux
 }
@@ -67,7 +71,12 @@ func newDeviceTestFlow(t *testing.T, server *httptest.Server) deviceFlow {
 	return flow
 }
 
-func fakeSignInRun(linked bool, out *bytes.Buffer) (contracts.SignInRun, *[]string) {
+type fakeSignIn struct {
+	run   contracts.SignInRun
+	links *[]string
+}
+
+func fakeSignInRun(linked bool, out *bytes.Buffer) fakeSignIn {
 	var links []string
 	run := contracts.SignInRun{
 		Text: func(key string, params map[string]any) string {
@@ -78,7 +87,7 @@ func fakeSignInRun(linked bool, out *bytes.Buffer) (contracts.SignInRun, *[]stri
 	if linked {
 		run.Link = func(link, note string) { links = append(links, link+"|"+note) }
 	}
-	return run, &links
+	return fakeSignIn{run: run, links: &links}
 }
 
 func TestTheDeviceSignInGivesTheTokenTheForgeGrants(t *testing.T) {
@@ -86,7 +95,7 @@ func TestTheDeviceSignInGivesTheTokenTheForgeGrants(t *testing.T) {
 	httpServer := httptest.NewServer(server.handler(t))
 	defer httpServer.Close()
 	var out bytes.Buffer
-	run, _ := fakeSignInRun(false, &out)
+	run := fakeSignInRun(false, &out).run
 
 	secrets, err := newDeviceTestFlow(t, httpServer).signIn(t.Context(), run)
 	if err != nil {
@@ -114,7 +123,8 @@ func TestTheDeviceSignInShowsItsCodeThroughTheLinkWhenLinked(t *testing.T) {
 	httpServer := httptest.NewServer(server.handler(t))
 	defer httpServer.Close()
 	var out bytes.Buffer
-	run, links := fakeSignInRun(true, &out)
+	sign := fakeSignInRun(true, &out)
+	run, links := sign.run, sign.links
 
 	if _, err := newDeviceTestFlow(t, httpServer).signIn(t.Context(), run); err != nil {
 		t.Fatalf("signIn: %v", err)
@@ -158,7 +168,7 @@ func TestTheDeviceSignInEndsOnTheForgeVerdicts(t *testing.T) {
 			httpServer := httptest.NewServer(server.handler(t))
 			defer httpServer.Close()
 			var out bytes.Buffer
-			run, _ := fakeSignInRun(false, &out)
+			run := fakeSignInRun(false, &out).run
 
 			_, err := newDeviceTestFlow(t, httpServer).signIn(t.Context(), run)
 			if !errors.Is(err, tc.want) {
@@ -183,7 +193,7 @@ func TestTheDeviceSignInIsUnavailableWhereTheForgeHasNoApp(t *testing.T) {
 			httpServer := httptest.NewServer(server.handler(t))
 			defer httpServer.Close()
 			var out bytes.Buffer
-			run, _ := fakeSignInRun(false, &out)
+			run := fakeSignInRun(false, &out).run
 
 			_, err := newDeviceTestFlow(t, httpServer).signIn(t.Context(), run)
 			if !errors.Is(err, errDeviceUnavailable) {
@@ -198,7 +208,7 @@ func TestTheDeviceSignInNeverEchoesTheForgeAnswerInAnError(t *testing.T) {
 	httpServer := httptest.NewServer(server.handler(t))
 	defer httpServer.Close()
 	var out bytes.Buffer
-	run, _ := fakeSignInRun(false, &out)
+	run := fakeSignInRun(false, &out).run
 
 	_, err := newDeviceTestFlow(t, httpServer).signIn(t.Context(), run)
 	if err == nil || strings.Contains(err.Error(), "gho_leaked") {

@@ -92,8 +92,8 @@ func (f deviceFlow) signIn(ctx context.Context, run contracts.SignInRun) (map[st
 	if err != nil {
 		return nil, err
 	}
-	if err := announceDeviceCode(run, code); err != nil {
-		return nil, err
+	if announceErr := announceDeviceCode(run, code); announceErr != nil {
+		return nil, announceErr
 	}
 	token, err := f.await(ctx, code)
 	if err != nil {
@@ -190,12 +190,19 @@ func (f deviceFlow) post(ctx context.Context, endpoint string, form url.Values, 
 	if err != nil {
 		return 0, fmt.Errorf("reach the forge: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+	status, readErr := readDeviceReply(resp, out)
+	if closeErr := resp.Body.Close(); closeErr != nil {
+		readErr = errors.Join(readErr, fmt.Errorf("close the forge answer: %w", closeErr))
+	}
+	return status, readErr
+}
+
+func readDeviceReply(resp *http.Response, out any) (int, error) {
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxDeviceReply))
 	if err != nil {
 		return 0, fmt.Errorf("read the forge answer: %w", err)
 	}
-	if err := json.Unmarshal(raw, out); err != nil && resp.StatusCode == http.StatusOK {
+	if decodeErr := json.Unmarshal(raw, out); decodeErr != nil && resp.StatusCode == http.StatusOK {
 		return resp.StatusCode, fmt.Errorf("decode the forge answer: %w", errDeviceRejected)
 	}
 	return resp.StatusCode, nil
