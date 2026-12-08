@@ -91,18 +91,30 @@ func fakeSignInRun(linked bool, out *bytes.Buffer) fakeSignIn {
 }
 
 func TestTheDeviceSignInGivesTheTokenTheForgeGrants(t *testing.T) {
-	server := &deviceServer{replies: []string{`{"error":"authorization_pending"}`, `{"access_token":"gho_granted"}`}}
+	server := &deviceServer{replies: []string{`{"error":"authorization_pending"}`, `{"access_token":"gho_granted","refresh_token":"ghr_granted","expires_in":28800}`}}
 	httpServer := httptest.NewServer(server.handler(t))
 	defer httpServer.Close()
 	var out bytes.Buffer
 	run := fakeSignInRun(false, &out).run
 
-	secrets, err := newDeviceTestFlow(t, httpServer).signIn(t.Context(), run)
+	grant, err := newDeviceTestFlow(t, httpServer).signIn(t.Context(), run)
 	if err != nil {
 		t.Fatalf("signIn: %v", err)
 	}
-	if got := secrets[settingToken].Reveal(); got != "gho_granted" {
-		t.Errorf("token = %q, want the granted one", got)
+	if grant.Tokens == nil {
+		t.Fatal("grant carries no tokens, want the renewable ones")
+	}
+	if got := grant.Tokens.AccessToken.Reveal(); got != "gho_granted" {
+		t.Errorf("access token = %q, want the granted one", got)
+	}
+	if got := grant.Tokens.RefreshToken.Reveal(); got != "ghr_granted" {
+		t.Errorf("refresh token = %q, want the granted one", got)
+	}
+	if want := time.Unix(28800, 0); !grant.Tokens.Expiry.Equal(want) {
+		t.Errorf("expiry = %v, want %v", grant.Tokens.Expiry, want)
+	}
+	if len(grant.Secrets) != 0 {
+		t.Errorf("grant stores %d secrets, want none: the tokens are the renewable state", len(grant.Secrets))
 	}
 	if len(server.polls) != 2 {
 		t.Fatalf("polls = %d, want 2 (one pending, one granted)", len(server.polls))
@@ -119,7 +131,7 @@ func TestTheDeviceSignInGivesTheTokenTheForgeGrants(t *testing.T) {
 }
 
 func TestTheDeviceSignInShowsItsCodeThroughTheLinkWhenLinked(t *testing.T) {
-	server := &deviceServer{replies: []string{`{"access_token":"gho_linked"}`}}
+	server := &deviceServer{replies: []string{`{"access_token":"gho_linked","refresh_token":"ghr_linked","expires_in":28800}`}}
 	httpServer := httptest.NewServer(server.handler(t))
 	defer httpServer.Close()
 	var out bytes.Buffer
@@ -213,5 +225,103 @@ func TestTheDeviceSignInNeverEchoesTheForgeAnswerInAnError(t *testing.T) {
 	_, err := newDeviceTestFlow(t, httpServer).signIn(t.Context(), run)
 	if err == nil || strings.Contains(err.Error(), "gho_leaked") {
 		t.Fatalf("err = %v, want a refusal that does not carry the answer", err)
+	}
+}
+
+func TestTheDeviceSignInRefusesATokenThatCannotBeRenewed(t *testing.T) {
+	for _, reply := range []string{
+		`{"access_token":"gho_once"}`,
+		`{"access_token":"gho_once","refresh_token":"ghr_once"}`,
+		`{"access_token":"gho_once","expires_in":28800}`,
+	} {
+		server := &deviceServer{replies: []string{reply}}
+		httpServer := httptest.NewServer(server.handler(t))
+		var out bytes.Buffer
+		run := fakeSignInRun(false, &out).run
+
+		grant, err := newDeviceTestFlow(t, httpServer).signIn(t.Context(), run)
+		httpServer.Close()
+		if !errors.Is(err, errDeviceNoRenewal) {
+			t.Fatalf("reply %s: err = %v, want errDeviceNoRenewal", reply, err)
+		}
+		if grant.Tokens != nil || strings.Contains(err.Error(), "gho_once") {
+			t.Errorf("reply %s: refusal carries the token: grant %+v, err %v", reply, grant, err)
+		}
+	}
+}
+
+func TestForgeBaseFollowsTheHostSetting(t *testing.T) {
+	cases := []struct {
+		name    string
+		host    string
+		want    string
+		refused bool
+	}{
+		{"unset host is github.com", "", "https://github.com", false},
+		{"enterprise host with its port", "forge.example.com:8443", "https://forge.example.com:8443", false},
+		{"case is folded", "GitHub.com", "https://github.com", false},
+		{"port 443 is the same host", "github.com:443", "https://github.com", false},
+		{"scheme refused", "http://github.com", "", true},
+		{"trailing dot refused", "github.com.", "", true},
+		{"userinfo refused", "user@github.com", "", true},
+		{"homograph refused", "gıthub.com", "", true},
+	}
+	for _, tc := range cases {
+		settings := contracts.PluginConfig{Settings: map[string]string{settingHost: tc.host}}
+		base, err := forgeBase(settings)
+		if tc.refused {
+			if !errors.Is(err, contracts.ErrInvalidForgeHost) {
+				t.Errorf("%s: err = %v, want ErrInvalidForgeHost", tc.name, err)
+			}
+			continue
+		}
+		if err != nil || base != tc.want {
+			t.Errorf("%s: base = %q, err = %v, want %q", tc.name, base, err, tc.want)
+		}
+	}
+}
+
+func TestTheDeviceSignInRunsAgainstTheHostOfItsSetting(t *testing.T) {
+	server := &deviceServer{replies: []string{`{"access_token":"gho_enterprise","refresh_token":"ghr_enterprise","expires_in":28800}`}}
+	httpServer := httptest.NewTLSServer(server.handler(t))
+	defer httpServer.Close()
+	host := strings.TrimPrefix(httpServer.URL, "https://")
+	base, err := forgeBase(contracts.PluginConfig{Settings: map[string]string{settingHost: host}})
+	if err != nil {
+		t.Fatalf("forgeBase: %v", err)
+	}
+	var out bytes.Buffer
+	run := fakeSignInRun(false, &out).run
+
+	flow := newDeviceFlow(httpServer.Client(), base)
+	flow.wait = func(context.Context, time.Duration) error { return nil }
+	flow.now = func() time.Time { return time.Unix(0, 0) }
+	grant, err := flow.signIn(t.Context(), run)
+	if err != nil {
+		t.Fatalf("signIn: %v", err)
+	}
+	if grant.Tokens == nil || grant.Tokens.AccessToken.Reveal() != "gho_enterprise" {
+		t.Fatalf("grant = %+v, want the enterprise token", grant)
+	}
+	if len(server.polls) != 1 {
+		t.Errorf("polls = %d, want 1 on the enterprise host", len(server.polls))
+	}
+}
+
+func TestTheConnectionRenewsAtTheForgeOfItsHost(t *testing.T) {
+	kind := connectionKind()
+	if !kind.RenewsTokens() {
+		t.Fatal("the connection does not renew its tokens")
+	}
+	if kind.Renewal.TokenURL != deviceBase+deviceGrantPath || kind.Renewal.ClientID != deviceClientID {
+		t.Errorf("renewal = %+v, want the grant path of the device flow", kind.Renewal)
+	}
+	if kind.HostSetting != settingHost {
+		t.Errorf("host setting = %q, want %q", kind.HostSetting, settingHost)
+	}
+	for _, setting := range kind.Settings {
+		if setting.Secret {
+			t.Errorf("setting %q is secret: the tokens belong to the host, not to the settings", setting.Key)
+		}
 	}
 }

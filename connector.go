@@ -6,7 +6,7 @@ import (
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
-const settingToken = "token"
+const settingHost = "host"
 
 // Connector declares the github connector family: one instance is one forge
 // connection, whose authorised repositories are its folders.
@@ -20,10 +20,11 @@ func connectionKind() contracts.ConnectorKind {
 		Help:        "github.kind." + kind,
 		SignIn:      contracts.SignInInteractive,
 		Interactive: signInDevice,
+		Renewal:     contracts.OAuthEndpoint{TokenURL: deviceBase + deviceGrantPath, ClientID: deviceClientID},
+		HostSetting: settingHost,
 		Settings: []contracts.ConnectorSetting{{
-			Key:    settingToken,
-			Help:   "github.setting.token",
-			Secret: true,
+			Key:  settingHost,
+			Help: "github.setting.host",
 		}},
 	}
 }

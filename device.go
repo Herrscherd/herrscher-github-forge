@@ -46,6 +46,7 @@ var (
 	errDeviceRejected    = errors.New("the forge refused the sign-in")
 	errDeviceUnavailable = errors.New("the herrscher app is not available for sign-in on the forge")
 	errDeviceNoTerminal  = errors.New("the sign-in has no terminal to show its code")
+	errDeviceNoRenewal   = errors.New("the forge granted no renewable token: the herrscher app must expire its user tokens")
 )
 
 type deviceFlow struct {
@@ -74,36 +75,68 @@ type deviceCodeReply struct {
 }
 
 type deviceTokenReply struct {
-	AccessToken string `json:"access_token"`
-	Interval    int64  `json:"interval"`
-	Error       string `json:"error"`
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+	ExpiresIn    int64  `json:"expires_in"`
+	Interval     int64  `json:"interval"`
+	Error        string `json:"error"`
+}
+
+type deviceToken struct {
+	access   string
+	refresh  string
+	lifetime time.Duration
 }
 
 func newDeviceFlow(client *http.Client, base string) deviceFlow {
 	return deviceFlow{client: client, base: base, clientID: deviceClientID, wait: waitForDevice, now: time.Now}
 }
 
-func signInDevice(ctx context.Context, run contracts.SignInRun) (map[string]contracts.ConnectorSecret, error) {
-	return newDeviceFlow(newPluginClient(), deviceBase).signIn(ctx, run)
+func signInDevice(ctx context.Context, run contracts.SignInRun) (contracts.ConnectorGrant, error) {
+	base, err := forgeBase(run.Config.Settings)
+	if err != nil {
+		return contracts.ConnectorGrant{}, err
+	}
+	return newDeviceFlow(newPluginClient(), base).signIn(ctx, run)
 }
 
-func (f deviceFlow) signIn(ctx context.Context, run contracts.SignInRun) (map[string]contracts.ConnectorSecret, error) {
+func forgeBase(settings contracts.PluginConfig) (string, error) {
+	text := strings.TrimSpace(settings.Get(settingHost))
+	if text == "" {
+		return deviceBase, nil
+	}
+	host, err := contracts.ParseForgeHost(text)
+	if err != nil {
+		return "", err
+	}
+	return "https://" + host.String(), nil
+}
+
+func (f deviceFlow) signIn(ctx context.Context, run contracts.SignInRun) (contracts.ConnectorGrant, error) {
 	code, err := f.begin(ctx)
 	if err != nil {
-		return nil, err
+		return contracts.ConnectorGrant{}, err
 	}
 	if announceErr := announceDeviceCode(run, code); announceErr != nil {
-		return nil, announceErr
+		return contracts.ConnectorGrant{}, announceErr
 	}
 	token, err := f.await(ctx, code)
 	if err != nil {
-		return nil, err
+		return contracts.ConnectorGrant{}, err
 	}
-	secret, err := contracts.NewConnectorSecret(token)
+	access, err := contracts.NewConnectorSecret(token.access)
 	if err != nil {
-		return nil, err
+		return contracts.ConnectorGrant{}, err
 	}
-	return map[string]contracts.ConnectorSecret{settingToken: secret}, nil
+	refresh, err := contracts.NewConnectorSecret(token.refresh)
+	if err != nil {
+		return contracts.ConnectorGrant{}, err
+	}
+	return contracts.ConnectorGrant{Tokens: &contracts.ConnectorTokens{
+		AccessToken:  access,
+		RefreshToken: refresh,
+		Expiry:       f.now().Add(token.lifetime),
+	}}, nil
 }
 
 func announceDeviceCode(run contracts.SignInRun, code deviceCode) error {
@@ -140,7 +173,7 @@ func (f deviceFlow) begin(ctx context.Context) (deviceCode, error) {
 	}, nil
 }
 
-func (f deviceFlow) await(ctx context.Context, code deviceCode) (string, error) {
+func (f deviceFlow) await(ctx context.Context, code deviceCode) (deviceToken, error) {
 	form := url.Values{
 		deviceFormClientID: {f.clientID},
 		deviceFormCode:     {code.device},
@@ -149,34 +182,45 @@ func (f deviceFlow) await(ctx context.Context, code deviceCode) (string, error) 
 	interval := code.interval
 	for f.now().Before(code.expiresAt) {
 		if err := f.wait(ctx, interval); err != nil {
-			return "", err
+			return deviceToken{}, err
 		}
 		var reply deviceTokenReply
 		status, err := f.post(ctx, f.base+deviceGrantPath, form, &reply)
 		if err != nil {
-			return "", err
+			return deviceToken{}, err
 		}
 		if status != http.StatusOK && reply.Error == "" {
-			return "", fmt.Errorf("sign-in: HTTP %d: %w", status, errDeviceRejected)
+			return deviceToken{}, fmt.Errorf("sign-in: HTTP %d: %w", status, errDeviceRejected)
 		}
 		switch reply.Error {
 		case "":
-			if reply.AccessToken == "" {
-				return "", fmt.Errorf("sign-in granted no token: %w", errDeviceRejected)
-			}
-			return reply.AccessToken, nil
+			return grantedToken(reply)
 		case deviceErrPending:
 		case deviceErrSlowDown:
 			interval = secondsOrDefault(reply.Interval, interval+deviceSlowDownStep)
 		case deviceErrExpired:
-			return "", errDeviceExpired
+			return deviceToken{}, errDeviceExpired
 		case deviceErrDenied:
-			return "", errDeviceDenied
+			return deviceToken{}, errDeviceDenied
 		default:
-			return "", fmt.Errorf("sign-in: %s: %w", reply.Error, errDeviceRejected)
+			return deviceToken{}, fmt.Errorf("sign-in: %s: %w", reply.Error, errDeviceRejected)
 		}
 	}
-	return "", errDeviceExpired
+	return deviceToken{}, errDeviceExpired
+}
+
+func grantedToken(reply deviceTokenReply) (deviceToken, error) {
+	if reply.AccessToken == "" {
+		return deviceToken{}, fmt.Errorf("sign-in granted no token: %w", errDeviceRejected)
+	}
+	if reply.RefreshToken == "" || reply.ExpiresIn <= 0 {
+		return deviceToken{}, errDeviceNoRenewal
+	}
+	return deviceToken{
+		access:   reply.AccessToken,
+		refresh:  reply.RefreshToken,
+		lifetime: time.Duration(reply.ExpiresIn) * time.Second,
+	}, nil
 }
 
 func (f deviceFlow) post(ctx context.Context, endpoint string, form url.Values, out any) (int, error) {
