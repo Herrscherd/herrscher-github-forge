@@ -28,12 +28,24 @@ func init() {
 			return newForgeFor(host, creds)
 		},
 		ForgeDeclaration: declaration(),
+		SecretShapes:     secretShapes(),
 		Connector:        Connector(),
 	})
 }
 
 func declaration() *contracts.ForgeDeclaration {
 	return &contracts.ForgeDeclaration{IdentityKey: identityKey, Webhook: issueWebhook()}
+}
+
+func secretShapes() []contracts.SecretShape {
+	return []contracts.SecretShape{
+		{Prefix: "ghp_"},
+		{Prefix: "gho_"},
+		{Prefix: "ghu_"},
+		{Prefix: "ghs_"},
+		{Prefix: "ghr_"},
+		{Prefix: "github_pat_"},
+	}
 }
 
 func manifest() contracts.Manifest {
