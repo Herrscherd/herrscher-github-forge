@@ -9,7 +9,10 @@ import (
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
-const kind = "github"
+const (
+	kind        = "github"
+	identityKey = "github.user"
+)
 
 const (
 	dialTimeout           = 30 * time.Second
@@ -24,8 +27,13 @@ func init() {
 		Forge: func(_ context.Context, _ contracts.PluginConfig, host contracts.ForgeHost, creds contracts.ForgeCredentials) (contracts.Forge, error) {
 			return newForgeFor(host, creds)
 		},
-		Connector: Connector(),
+		ForgeDeclaration: declaration(),
+		Connector:        Connector(),
 	})
+}
+
+func declaration() *contracts.ForgeDeclaration {
+	return &contracts.ForgeDeclaration{IdentityKey: identityKey, Webhook: issueWebhook()}
 }
 
 func manifest() contracts.Manifest {
