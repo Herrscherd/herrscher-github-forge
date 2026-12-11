@@ -12,6 +12,7 @@ import (
 const (
 	kind        = "github"
 	identityKey = "github.user"
+	forgeName   = "GitHub"
 )
 
 const (
@@ -34,7 +35,7 @@ func init() {
 }
 
 func declaration() *contracts.ForgeDeclaration {
-	return &contracts.ForgeDeclaration{IdentityKey: identityKey, Webhook: issueWebhook()}
+	return &contracts.ForgeDeclaration{Name: forgeName, IdentityKey: identityKey, Webhook: issueWebhook()}
 }
 
 func secretShapes() []contracts.SecretShape {
