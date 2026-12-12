@@ -23,7 +23,11 @@ const (
 )
 
 func init() {
-	contracts.Register(contracts.Plugin{
+	contracts.Register(pluginDeclaration())
+}
+
+func pluginDeclaration() contracts.Plugin {
+	return contracts.Plugin{
 		Manifest: manifest(),
 		Forge: func(_ context.Context, _ contracts.PluginConfig, host contracts.ForgeHost, creds contracts.ForgeCredentials) (contracts.Forge, error) {
 			return newForgeFor(host, creds)
@@ -31,7 +35,9 @@ func init() {
 		ForgeDeclaration: declaration(),
 		SecretShapes:     secretShapes(),
 		Connector:        Connector(),
-	})
+		Catalog:          localeRoot{},
+		UI:               uiRoot{},
+	}
 }
 
 func declaration() *contracts.ForgeDeclaration {
