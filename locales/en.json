@@ -23,10 +23,5 @@
     "id": "github.ui.field.name",
     "description": "Label of the name of a connection",
     "other": "Name"
-  },
-  {
-    "id": "github.ui.field.folders",
-    "description": "Label of the repositories a connection follows",
-    "other": "Followed repositories"
   }
 ]

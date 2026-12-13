@@ -15,14 +15,14 @@ var (
 	errNoSample          = errors.New("ui binding has no emitted value to check its pointers against")
 )
 
-type connectionListing struct {
+type connectionListingMirror struct {
 	Name    string   `json:"name"`
 	Folders []string `json:"folders,omitempty"`
 }
 
-func emittedValues(t *testing.T) map[string]any {
+func mirroredListingValues(t *testing.T) map[string]any {
 	t.Helper()
-	listing := []connectionListing{{Name: "main", Folders: []string{"example/repo"}}}
+	listing := []connectionListingMirror{{Name: "main", Folders: []string{"example/repo"}}}
 	data, err := json.Marshal(listing)
 	if err != nil {
 		t.Fatal(err)
@@ -90,12 +90,12 @@ func checkPointers(bundle contracts.UIBundle, emitted map[string]any) error {
 	return nil
 }
 
-func TestTheDeclaredPointersResolveInWhatTheListingEmits(t *testing.T) {
+func TestTheDeclaredPointersResolveInTheListingMirror(t *testing.T) {
 	bundle, err := loadInterface(pluginDeclaration())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := checkPointers(bundle, emittedValues(t)); err != nil {
+	if err := checkPointers(bundle, mirroredListingValues(t)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -106,10 +106,9 @@ func TestTheDeclaredPointersRefuseAWrongKey(t *testing.T) {
 		mutate func(*contracts.UIDeclaration)
 	}{
 		{name: "name read under another case", mutate: func(d *contracts.UIDeclaration) { cardFields(d)[0].Path = "/Name" }},
-		{name: "folders read under another case", mutate: func(d *contracts.UIDeclaration) { cardFields(d)[1].Path = "/Folders" }},
-		{name: "folders read under a key the listing does not emit", mutate: func(d *contracts.UIDeclaration) { cardFields(d)[1].Path = "/repositories" }},
+		{name: "name read under a key the listing does not emit", mutate: func(d *contracts.UIDeclaration) { cardFields(d)[0].Path = "/title" }},
 	}
-	emitted := emittedValues(t)
+	emitted := mirroredListingValues(t)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			plugin := pluginDeclaration()

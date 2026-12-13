@@ -23,10 +23,5 @@
     "id": "github.ui.field.name",
     "description": "Libellé du nom d'une connexion",
     "other": "Nom"
-  },
-  {
-    "id": "github.ui.field.folders",
-    "description": "Libellé des dépôts suivis par une connexion",
-    "other": "Dépôts suivis"
   }
 ]

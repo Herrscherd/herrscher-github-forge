@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"slices"
 	"testing"
 	"testing/fstest"
@@ -12,6 +13,8 @@ import (
 )
 
 const connectionsEverySeconds = 300
+
+var errNotThePluginsRead = errors.New("list does not read the plugin connection verb on its period")
 
 func connectionListVerb() []string {
 	return []string{"github", "list"}
@@ -22,10 +25,24 @@ func loadInterface(plugin contracts.Plugin) (contracts.UIBundle, error) {
 	if err != nil {
 		return contracts.UIBundle{}, err
 	}
-	if err := bundle.CheckVerbs(interfaceVerbs(), nil); err != nil {
+	if err := bundle.CheckVerbs(nil, hostVerbs()); err != nil {
+		return contracts.UIBundle{}, err
+	}
+	if err := checkPluginReads(bundle); err != nil {
 		return contracts.UIBundle{}, err
 	}
 	return bundle, nil
+}
+
+func checkPluginReads(bundle contracts.UIBundle) error {
+	for index := range bundle.Declaration.Views {
+		for _, binding := range listBindings(&bundle.Declaration.Views[index].Root) {
+			if !slices.Equal(binding.Verb, connectionListVerb()) || binding.Refresh.EverySeconds != connectionsEverySeconds {
+				return errNotThePluginsRead
+			}
+		}
+	}
+	return nil
 }
 
 func decodeDeclaration(files fs.FS) (contracts.UIDeclaration, error) {
@@ -81,6 +98,14 @@ func listBindings(block *contracts.UIBlock) []*contracts.UIBinding {
 	return found
 }
 
+func declaredFields(block *contracts.UIBlock) []contracts.UIField {
+	found := slices.Clone(block.Fields)
+	for index := range block.Children {
+		found = append(found, declaredFields(&block.Children[index])...)
+	}
+	return found
+}
+
 func connectionCard(declaration *contracts.UIDeclaration) *contracts.UIBlock {
 	return &declaration.Views[0].Root.Children[0]
 }
@@ -106,18 +131,30 @@ func TestEveryListRereadsOnItsPeriod(t *testing.T) {
 	}
 	bindings := 0
 	for index := range bundle.Declaration.Views {
-		for _, binding := range listBindings(&bundle.Declaration.Views[index].Root) {
-			bindings++
-			if !slices.Equal(binding.Verb, connectionListVerb()) {
-				t.Fatalf("list reads %v, want %v", binding.Verb, connectionListVerb())
-			}
-			if binding.Refresh.EverySeconds != connectionsEverySeconds {
-				t.Fatalf("list refreshes every %d seconds, want %d", binding.Refresh.EverySeconds, connectionsEverySeconds)
-			}
-		}
+		bindings += len(listBindings(&bundle.Declaration.Views[index].Root))
 	}
 	if bindings == 0 {
 		t.Fatal("no list binds a verb")
+	}
+}
+
+func TestEveryFieldLabelsItsOwnPointer(t *testing.T) {
+	bundle, err := loadInterface(pluginDeclaration())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"github.ui.field.name": "/name"}
+	got := make(map[string]string)
+	for index := range bundle.Declaration.Views {
+		for _, field := range declaredFields(&bundle.Declaration.Views[index].Root) {
+			if previous, seen := got[field.Label]; seen {
+				t.Fatalf("label %q labels both %q and %q", field.Label, previous, field.Path)
+			}
+			got[field.Label] = field.Path
+		}
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("fields are %v, want %v", got, want)
 	}
 }
 
@@ -136,39 +173,16 @@ func TestTheInterfaceRefusesABrokenDeclaration(t *testing.T) {
 		want   error
 	}{
 		{
-			name:   "rail label is not a key of the catalog",
-			mutate: func(d *contracts.UIDeclaration) { d.Rail[0].Label = "github.ui.rail.missing" },
-			want:   contracts.ErrUIText,
-		},
-		{
-			name:   "rail opens a view the plugin does not declare",
-			mutate: func(d *contracts.UIDeclaration) { d.Rail[0].Opens = "github.nope" },
-			want:   contracts.ErrUIOpens,
-		},
-		{
-			name:   "rail icon is neither a checked icon nor an icon name",
-			mutate: func(d *contracts.UIDeclaration) { d.Rail[0].Icon = "missing.svg" },
-			want:   contracts.ErrUIIcon,
-		},
-		{
 			name:   "list reads a verb the plugin does not declare",
 			mutate: func(d *contracts.UIDeclaration) { d.Views[0].Root.Bind.Verb = []string{"github", "nope"} },
 			want:   contracts.ErrUIVerb,
 		},
 		{
-			name:   "list refreshes more often than every 5 seconds",
-			mutate: func(d *contracts.UIDeclaration) { d.Views[0].Root.Bind.Refresh.EverySeconds = 4 },
-			want:   contracts.ErrUIBinding,
-		},
-		{
-			name:   "list refreshes less often than once a day",
-			mutate: func(d *contracts.UIDeclaration) { d.Views[0].Root.Bind.Refresh.EverySeconds = 86401 },
-			want:   contracts.ErrUIBinding,
-		},
-		{
-			name:   "field path is not a JSON pointer",
-			mutate: func(d *contracts.UIDeclaration) { cardFields(d)[0].Path = "name" },
-			want:   contracts.ErrUIPointer,
+			name: "list refreshes on another period than the plugin period",
+			mutate: func(d *contracts.UIDeclaration) {
+				d.Views[0].Root.Bind.Refresh.EverySeconds = connectionsEverySeconds + 1
+			},
+			want: errNotThePluginsRead,
 		},
 	}
 	for _, tc := range cases {

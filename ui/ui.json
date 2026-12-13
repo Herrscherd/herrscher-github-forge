@@ -30,8 +30,7 @@
               {
                 "type": "fields",
                 "fields": [
-                  {"label": "github.ui.field.name", "path": "/name"},
-                  {"label": "github.ui.field.folders", "path": "/folders"}
+                  {"label": "github.ui.field.name", "path": "/name"}
                 ]
               }
             ]
