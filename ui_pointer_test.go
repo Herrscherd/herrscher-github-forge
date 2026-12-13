@@ -15,20 +15,12 @@ var (
 	errNoSample          = errors.New("ui binding has no emitted value to check its pointers against")
 )
 
-type connectionListingMirror struct {
-	Name    string   `json:"name"`
-	Folders []string `json:"folders,omitempty"`
-}
+const connectionListingSample = `[{"name":"bravo","kind":"linked","folders":["Projets"],"default":"read","agents":{"agent-a":"write"}},{"name":"alpha","kind":"github","default":"none"}]`
 
 func mirroredListingValues(t *testing.T) map[string]any {
 	t.Helper()
-	listing := []connectionListingMirror{{Name: "main", Folders: []string{"example/repo"}}}
-	data, err := json.Marshal(listing)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var rows []any
-	if err := json.Unmarshal(data, &rows); err != nil {
+	if err := json.Unmarshal([]byte(connectionListingSample), &rows); err != nil {
 		t.Fatal(err)
 	}
 	return map[string]any{strings.Join(connectionListVerb(), " "): rows}
