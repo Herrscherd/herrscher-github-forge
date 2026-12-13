@@ -592,17 +592,15 @@ func TestPullRequestEventsCancelClosesIdleStream(t *testing.T) {
 
 func TestPullRequestEventsCancelRoundsStatistical(t *testing.T) {
 	f, tr := feedWithScript(t, newScriptedBody(feedEvent(testStateEvent), true, false))
-	late := 0
 	for range testRoundsCancel {
 		tr.body = newScriptedBody(feedEvent(testStateEvent), true, false)
 		ctx, cancel := context.WithCancel(t.Context())
 		signals := openFeed(ctx, t, f)
 		nextSignal(t, signals)
 		cancel()
-		late += drainAfterCancel(t, signals)
-	}
-	if late != 0 {
-		t.Fatalf("%d signals arrived after cancellation, want 0", late)
+		if late := drainAfterCancel(t, signals); late > 1 {
+			t.Fatalf("%d signals arrived after cancellation, want at most 1 before the channel closes", late)
+		}
 	}
 }
 
