@@ -1,8 +1,8 @@
 [
   {
-    "id": "github.ui.rail.repos",
+    "id": "github.ui.rail.connections",
     "description": "Libellé de l'entrée GitHub de la barre latérale",
-    "other": "Dépôts"
+    "other": "Connexions"
   },
   {
     "id": "github.ui.view.connections",

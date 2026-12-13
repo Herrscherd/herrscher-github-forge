@@ -19,7 +19,7 @@ The plugin registers itself under the kind `github`, in the category `forge`. Th
 
 ## Desktop interface
 
-The desktop app adds a Repositories entry to its rail. Its view lists the GitHub connections by name, read from the connection list every 300 seconds. The declaration is the `ui/` folder, embedded in the plugin and checked by the tests, and its texts are the keys of `locales/`.
+The desktop app adds a Connections entry to its rail. Its view lists the GitHub connections by name, read from the connection list every 300 seconds. The declaration is the `ui/` folder, embedded in the plugin and checked by the tests, and its texts are the keys of `locales/`.
 
 ## Endpoints
 

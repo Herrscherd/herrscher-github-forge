@@ -37,7 +37,7 @@ func loadInterface(plugin contracts.Plugin) (contracts.UIBundle, error) {
 func checkPluginReads(bundle contracts.UIBundle) error {
 	for index := range bundle.Declaration.Views {
 		for _, binding := range listBindings(&bundle.Declaration.Views[index].Root) {
-			if !slices.Equal(binding.Verb, connectionListVerb()) || binding.Refresh.EverySeconds != connectionsEverySeconds {
+			if binding.Refresh.EverySeconds != connectionsEverySeconds {
 				return errNotThePluginsRead
 			}
 		}

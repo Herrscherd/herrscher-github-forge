@@ -1,8 +1,8 @@
 [
   {
-    "id": "github.ui.rail.repos",
+    "id": "github.ui.rail.connections",
     "description": "Label of the GitHub entry of the rail",
-    "other": "Repositories"
+    "other": "Connections"
   },
   {
     "id": "github.ui.view.connections",

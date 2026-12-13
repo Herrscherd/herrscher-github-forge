@@ -2,7 +2,7 @@
   "rail": [
     {
       "id": "github.repos",
-      "label": "github.ui.rail.repos",
+      "label": "github.ui.rail.connections",
       "icon": "repos.svg",
       "order": 60,
       "opens": "github.connections"
