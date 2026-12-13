@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -17,7 +18,7 @@ var (
 
 const connectionListingSample = `[{"name":"bravo","kind":"linked","folders":["Projets"],"default":"read","agents":{"agent-a":"write"}},{"name":"alpha","kind":"github","default":"none"}]`
 
-func mirroredListingValues(t *testing.T) map[string]any {
+func listingValues(t *testing.T) map[string]any {
 	t.Helper()
 	var rows []any
 	if err := json.Unmarshal([]byte(connectionListingSample), &rows); err != nil {
@@ -29,17 +30,33 @@ func mirroredListingValues(t *testing.T) map[string]any {
 func resolvePointer(value any, pointer string) error {
 	unescape := strings.NewReplacer("~1", "/", "~0", "~")
 	for _, segment := range strings.Split(pointer[1:], "/") {
-		object, isObject := value.(map[string]any)
-		if !isObject {
+		key := unescape.Replace(segment)
+		switch node := value.(type) {
+		case map[string]any:
+			next, found := node[key]
+			if !found {
+				return fmt.Errorf("%q: %w", pointer, errPointerUnresolved)
+			}
+			value = next
+		case []any:
+			index, isIndex := arrayIndex(key, len(node))
+			if !isIndex {
+				return fmt.Errorf("%q: %w", pointer, errPointerUnresolved)
+			}
+			value = node[index]
+		default:
 			return fmt.Errorf("%q: %w", pointer, errPointerUnresolved)
 		}
-		next, found := object[unescape.Replace(segment)]
-		if !found {
-			return fmt.Errorf("%q: %w", pointer, errPointerUnresolved)
-		}
-		value = next
 	}
 	return nil
+}
+
+func arrayIndex(segment string, length int) (int, bool) {
+	if segment != "0" && (segment == "" || segment[0] == '0' || strings.Trim(segment, "0123456789") != "") {
+		return 0, false
+	}
+	index, err := strconv.Atoi(segment)
+	return index, err == nil && index < length
 }
 
 func checkBlock(block *contracts.UIBlock, row any, emitted map[string]any) error {
@@ -82,12 +99,12 @@ func checkPointers(bundle contracts.UIBundle, emitted map[string]any) error {
 	return nil
 }
 
-func TestTheDeclaredPointersResolveInTheListingMirror(t *testing.T) {
+func TestTheDeclaredPointersResolveInTheListingSample(t *testing.T) {
 	bundle, err := loadInterface(pluginDeclaration())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := checkPointers(bundle, mirroredListingValues(t)); err != nil {
+	if err := checkPointers(bundle, listingValues(t)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -100,7 +117,7 @@ func TestTheDeclaredPointersRefuseAWrongKey(t *testing.T) {
 		{name: "name read under another case", mutate: func(d *contracts.UIDeclaration) { cardFields(d)[0].Path = "/Name" }},
 		{name: "name read under a key the listing does not emit", mutate: func(d *contracts.UIDeclaration) { cardFields(d)[0].Path = "/title" }},
 	}
-	emitted := mirroredListingValues(t)
+	emitted := listingValues(t)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			plugin := pluginDeclaration()
@@ -113,5 +130,23 @@ func TestTheDeclaredPointersRefuseAWrongKey(t *testing.T) {
 				t.Fatalf("got %v, want %v", err, errPointerUnresolved)
 			}
 		})
+	}
+}
+
+func TestResolvePointerDescendsIntoArrays(t *testing.T) {
+	var rows []any
+	if err := json.Unmarshal([]byte(connectionListingSample), &rows); err != nil {
+		t.Fatal(err)
+	}
+	if err := resolvePointer(rows[0], "/folders/0"); err != nil {
+		t.Fatalf("/folders/0 does not resolve on the operator entry: %v", err)
+	}
+	for _, pointer := range []string{"/folders/1", "/folders/00", "/folders/-1", "/folders/x"} {
+		if err := resolvePointer(rows[0], pointer); !errors.Is(err, errPointerUnresolved) {
+			t.Fatalf("%s got %v, want %v", pointer, err, errPointerUnresolved)
+		}
+	}
+	if err := resolvePointer(rows[1], "/folders/0"); !errors.Is(err, errPointerUnresolved) {
+		t.Fatalf("/folders/0 on the minimal entry got %v, want %v", err, errPointerUnresolved)
 	}
 }
