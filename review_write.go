@@ -75,9 +75,7 @@ func (f *forge) MarkReadyForReview(ctx context.Context, ref contracts.PullReques
 	if read.wire.NodeID == "" {
 		return fmt.Errorf("pull request %d of %s has no node id: %w", ref.Number(), ref.Repo(), errUnexpectedValue)
 	}
-	variables := map[string]any{"input": map[string]any{"pullRequestId": read.wire.NodeID}}
-	var ignored struct{}
-	return f.graphQL(ctx, markReadyMutation, variables, &ignored)
+	return f.mutate(ctx, markReadyMutation, map[string]any{"pullRequestId": read.wire.NodeID})
 }
 
 func (f *forge) SubmitReview(ctx context.Context, review contracts.ReviewSubmission) error {

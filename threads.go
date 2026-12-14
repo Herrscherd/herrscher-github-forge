@@ -208,14 +208,10 @@ func (f *forge) ReplyToThread(ctx context.Context, thread contracts.ThreadRef, b
 	if err := f.checkRepo(thread.PullRequest().Repo()); err != nil {
 		return err
 	}
-	variables := map[string]any{
-		"input": map[string]any{
-			"pullRequestReviewThreadId": thread.ID(),
-			"body":                      body,
-		},
-	}
-	var ignored struct{}
-	return f.graphQL(ctx, replyMutation, variables, &ignored)
+	return f.mutate(ctx, replyMutation, map[string]any{
+		"pullRequestReviewThreadId": thread.ID(),
+		"body":                      body,
+	})
 }
 
 type pageInfoWire struct {
@@ -234,9 +230,5 @@ func (f *forge) ResolveThread(ctx context.Context, thread contracts.ThreadRef) e
 	if err := f.checkRepo(thread.PullRequest().Repo()); err != nil {
 		return err
 	}
-	variables := map[string]any{
-		"input": map[string]any{"threadId": thread.ID()},
-	}
-	var ignored struct{}
-	return f.graphQL(ctx, resolveMutation, variables, &ignored)
+	return f.mutate(ctx, resolveMutation, map[string]any{"threadId": thread.ID()})
 }
