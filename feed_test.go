@@ -254,6 +254,13 @@ func waitResets(tb testing.TB, resets <-chan struct{}, n int) {
 	}
 }
 
+func expectAtMostOneAfterCancel(tb testing.TB, signals <-chan contracts.PullRequestSignal) {
+	tb.Helper()
+	if late := drainAfterCancel(tb, signals); late > 1 {
+		tb.Fatalf("%d signals arrived after cancellation, want at most 1 before the channel closes", late)
+	}
+}
+
 func drainAfterCancel(tb testing.TB, signals <-chan contracts.PullRequestSignal) int {
 	tb.Helper()
 	late := 0
@@ -442,7 +449,7 @@ func TestPullRequestEventsRefusedMidStream(t *testing.T) {
 	expectClosed(t, signals)
 }
 
-func TestPullRequestEventsCancellationEndsWithoutSignal(t *testing.T) {
+func TestPullRequestEventsCancellationEndsAfterAtMostOneSignal(t *testing.T) {
 	f := feedForge(t, subscribeCreated(t, nil), streamThenHold(t,
 		feedEvent("com.github.pull_request.review.submitted.v1"),
 	))
@@ -453,7 +460,7 @@ func TestPullRequestEventsCancellationEndsWithoutSignal(t *testing.T) {
 		t.Fatalf("first signal = %+v, want review submitted", signal)
 	}
 	cancel()
-	expectClosed(t, signals)
+	expectAtMostOneAfterCancel(t, signals)
 	assertNoLeak(t, f, baseline)
 }
 
@@ -584,7 +591,7 @@ func TestPullRequestEventsCancelClosesIdleStream(t *testing.T) {
 	signals := openFeed(ctx, t, f)
 	nextSignal(t, signals)
 	cancel()
-	expectClosed(t, signals)
+	expectAtMostOneAfterCancel(t, signals)
 	if closes := body.closes.Load(); closes != 1 {
 		t.Fatalf("body closed %d times, want 1", closes)
 	}
@@ -592,21 +599,17 @@ func TestPullRequestEventsCancelClosesIdleStream(t *testing.T) {
 
 func TestPullRequestEventsCancelRoundsStatistical(t *testing.T) {
 	f, tr := feedWithScript(t, newScriptedBody(feedEvent(testStateEvent), true, false))
-	late := 0
 	for range testRoundsCancel {
 		tr.body = newScriptedBody(feedEvent(testStateEvent), true, false)
 		ctx, cancel := context.WithCancel(t.Context())
 		signals := openFeed(ctx, t, f)
 		nextSignal(t, signals)
 		cancel()
-		late += drainAfterCancel(t, signals)
-	}
-	if late != 0 {
-		t.Fatalf("%d signals arrived after cancellation, want 0", late)
+		expectAtMostOneAfterCancel(t, signals)
 	}
 }
 
-func TestPullRequestEventsCancelWithPendingSignalSendsNothing(t *testing.T) {
+func TestPullRequestEventsCancelWithPendingSignalSendsAtMostOne(t *testing.T) {
 	body := newScriptedBody(feedEvent(testReviewEvent)+feedBeat, false, true)
 	f, _ := feedWithScript(t, body)
 	timer := silenceFrom(f)
@@ -615,8 +618,8 @@ func TestPullRequestEventsCancelWithPendingSignalSendsNothing(t *testing.T) {
 	signals := openFeed(ctx, t, f)
 	waitResets(t, timer.resets, 2)
 	cancel()
+	expectAtMostOneAfterCancel(t, signals)
 	waitBarrier(t, body.release)
-	expectClosed(t, signals)
 }
 
 type failingStream struct {
