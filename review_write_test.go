@@ -383,6 +383,20 @@ func TestMergeAtHeadMethodRefusedReadsStateBack(t *testing.T) {
 	assertNoToken(t, err)
 }
 
+func TestMergeAtHeadMethodRefusedWithoutStateIsWriteRefused(t *testing.T) {
+	fake := newFakeGitHub(t, pullPayload(5, "open", "", "computing"))
+	fake.mergeCode = http.StatusMethodNotAllowed
+	f := newFakeForge(t, fake)
+	err := f.MergeAtHead(t.Context(), mustMerge(t, testRepo(t)))
+	if !errors.Is(err, contracts.ErrForgeWriteRefused) {
+		t.Fatalf("err = %v, want ErrForgeWriteRefused", err)
+	}
+	if _, ok := errors.AsType[*contracts.ForgeMergeRefusedError](err); ok {
+		t.Errorf("err = %v, want no ForgeMergeRefusedError without a merge state", err)
+	}
+	assertNoToken(t, err)
+}
+
 func TestMergeAtHeadSucceedsOnOK(t *testing.T) {
 	fake := newFakeGitHub(t, pullPayload(5, "open", "", "clean"))
 	f := newFakeForge(t, fake)

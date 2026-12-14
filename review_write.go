@@ -204,6 +204,9 @@ func (f *forge) mergeRefusal(ctx context.Context, ref contracts.PullRequestRef) 
 	if err != nil {
 		return err
 	}
+	if pull.Merge == contracts.MergeStateUnknown {
+		return fmt.Errorf("forge answered %d: %w", statusMethodRefused, contracts.ErrForgeWriteRefused)
+	}
 	return &contracts.ForgeMergeRefusedError{State: pull.Merge}
 }
 

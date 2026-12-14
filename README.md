@@ -74,7 +74,7 @@ Failures wrap the sentinels and error types of the contracts port:
 | a requirement with an empty name, in `RequiredChecks` | `ErrRequiredChecksUnknown`, wrapping `ErrEmptyRequiredCheckName` |
 | a listing of more than 20 pages read by `Checks` | an untyped error wrapping the page limit, returned as is, with no checks returned; no contract sentinel names it, so a caller cannot match it |
 | a revision that is empty, malformed or of another version | read in full, with no conditional header |
-| merge refused with 405, which GitHub answers when the repository refuses the merge method or a required check fails | `ForgeMergeRefusedError`, with the merge state read back from the pull request in one read after the refusal |
+| merge refused with 405, which GitHub answers when the repository refuses the merge method or a required check fails | `ForgeMergeRefusedError`, with the merge state read back from the pull request in one read after the refusal; when that state is still unknown (GitHub has not computed it yet), `ErrForgeWriteRefused` instead, with no state to report |
 | merge refused with 409, because the head of the pull request moved since it was read | `ErrHeadMoved` |
 | 409 on a review or a line comment | an unexpected status, not `ErrHeadMoved` |
 | review or line comment whose head differs from the head of the pull request in the read made just before the write | `ErrHeadMoved`, and no write is sent; a head that moves between that read and the write is not caught here |
