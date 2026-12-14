@@ -15,3 +15,12 @@ func TestRefusesForeignHostForEveryMethod(t *testing.T) {
 	f, _ := newTestForge(t, handler)
 	forgetest.CheckRefusesForeignHost(t, f, mustRepo(t, "ghe.example.com/acme/widgets"))
 }
+
+func TestRefusesInvalidReviewerInputWithoutRequest(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("an invalid review input reached the server: %s %s", r.Method, r.URL)
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	f, _ := newTestForge(t, handler)
+	forgetest.CheckReviewerRefusesInvalidInput(t, f)
+}
