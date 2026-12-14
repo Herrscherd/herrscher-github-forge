@@ -17,6 +17,7 @@ type branchWire struct {
 }
 
 type pullWire struct {
+	NodeID            string     `json:"node_id"`
 	Number            int        `json:"number"`
 	Title             string     `json:"title"`
 	HTMLURL           string     `json:"html_url"`
@@ -36,10 +37,6 @@ type pullCreateWire struct {
 	Base  string `json:"base"`
 	Body  string `json:"body"`
 	Draft bool   `json:"draft"`
-}
-
-type mergeWire struct {
-	MergeMethod string `json:"merge_method"`
 }
 
 func (p pullWire) pullState() contracts.PullRequestState {
@@ -222,48 +219,4 @@ func (f *forge) OpenPullRequest(ctx context.Context, draft contracts.PullRequest
 		return nil
 	})
 	return pull, exchangeErr
-}
-
-func mergeMethodName(method contracts.MergeMethod) (string, error) {
-	switch method {
-	case contracts.MergeMethodMerge:
-		return "merge", nil
-	case contracts.MergeMethodSquash:
-		return "squash", nil
-	case contracts.MergeMethodRebase:
-		return "rebase", nil
-	}
-	return "", fmt.Errorf("%s: %w", method, errInvalidMergeMethod)
-}
-
-func (f *forge) MergePullRequest(ctx context.Context, ref contracts.PullRequestRef, method contracts.MergeMethod) error {
-	if err := f.checkRepo(ref.Repo()); err != nil {
-		return err
-	}
-	name, err := mergeMethodName(method)
-	if err != nil {
-		return err
-	}
-	payload, err := encodeJSON(mergeWire{MergeMethod: name})
-	if err != nil {
-		return err
-	}
-	spec := request{method: http.MethodPut, target: f.pullURL(ref, "merge"), body: payload, accepted: []int{http.StatusMethodNotAllowed, http.StatusConflict}}
-	refused := false
-	err = f.exchange(ctx, spec, func(_ contracts.ForgeToken, resp *http.Response) error {
-		refused = resp.StatusCode == http.StatusMethodNotAllowed || resp.StatusCode == http.StatusConflict
-		return nil
-	})
-	if err != nil || !refused {
-		return err
-	}
-	read, err := f.fetchPull(ctx, ref, "")
-	if err != nil {
-		return err
-	}
-	pull, err := read.wire.toPullRequest(ref)
-	if err != nil {
-		return err
-	}
-	return &contracts.ForgeMergeRefusedError{State: pull.Merge}
 }
