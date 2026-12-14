@@ -20,12 +20,16 @@ func connectionListVerb() []string {
 	return []string{"github", "list"}
 }
 
+func connectorVerbs() []contracts.UIVerb {
+	return []contracts.UIVerb{{Path: connectionListVerb(), Owner: kind, ReadOnly: true}}
+}
+
 func loadInterface(plugin contracts.Plugin) (contracts.UIBundle, error) {
 	bundle, err := contracts.LoadUI(&plugin)
 	if err != nil {
 		return contracts.UIBundle{}, err
 	}
-	if err := bundle.CheckVerbs(hostVerbs()); err != nil {
+	if err := bundle.CheckVerbs(connectorVerbs()); err != nil {
 		return contracts.UIBundle{}, err
 	}
 	if err := checkPluginReads(bundle); err != nil {
