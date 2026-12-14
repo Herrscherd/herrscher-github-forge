@@ -25,7 +25,7 @@ func loadInterface(plugin contracts.Plugin) (contracts.UIBundle, error) {
 	if err != nil {
 		return contracts.UIBundle{}, err
 	}
-	if err := bundle.CheckVerbs(nil, hostVerbs()); err != nil {
+	if err := bundle.CheckVerbs(hostVerbs()); err != nil {
 		return contracts.UIBundle{}, err
 	}
 	if err := checkPluginReads(bundle); err != nil {
