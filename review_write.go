@@ -88,11 +88,11 @@ func (f *forge) SubmitReview(ctx context.Context, review contracts.ReviewSubmiss
 	if err := f.checkRepo(ref.Repo()); err != nil {
 		return err
 	}
-	event, err := reviewEventName(review.Verdict())
-	if err != nil {
+	if err := f.requireHead(ctx, ref, review.Head()); err != nil {
 		return err
 	}
-	if err = f.requireHead(ctx, ref, review.Head()); err != nil {
+	event, err := reviewEventName(review.Verdict())
+	if err != nil {
 		return err
 	}
 	payload, err := encodeJSON(reviewSubmitWire{Event: event, Body: review.Body(), CommitID: review.Head().String()})
@@ -111,11 +111,11 @@ func (f *forge) CommentOnLine(ctx context.Context, comment contracts.LineComment
 	if err := f.checkRepo(ref.Repo()); err != nil {
 		return err
 	}
-	side, err := diffSideName(comment.Side())
-	if err != nil {
+	if err := f.requireHead(ctx, ref, comment.Head()); err != nil {
 		return err
 	}
-	if err = f.requireHead(ctx, ref, comment.Head()); err != nil {
+	side, err := diffSideName(comment.Side())
+	if err != nil {
 		return err
 	}
 	payload, err := encodeJSON(lineCommentWire{
