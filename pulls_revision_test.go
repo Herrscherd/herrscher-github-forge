@@ -319,7 +319,7 @@ func TestPullRequestCostWhenAProbeChainStopsAtAMultiPageListing(t *testing.T) {
 	if got := billedCount(calls); got != 6 {
 		t.Errorf("billed requests = %d, want 6: the 304 probe is free, the pull request read and 1 check-run page, 3 status pages and 1 review cost", got)
 	}
-	for kind, want := range map[endpoint]int{endpointPull: 2, endpointCheckRuns: 2, endpointStatuses: 3, endpointReviews: 1, endpointMerge: 0} {
+	for kind, want := range map[endpoint]int{endpointPull: 2, endpointCheckRuns: 2, endpointStatuses: 3, endpointReviews: 1, endpointMerge: 0, endpointComments: 0, endpointGraphQL: 0} {
 		if got := len(fake.callsTo(kind)); got != want {
 			t.Errorf("endpoint %d requests = %d, want %d", kind, got, want)
 		}
@@ -361,7 +361,7 @@ func TestPullRequestCostWhenAListSpansPages(t *testing.T) {
 	if got := billedCount(calls); got != 6 {
 		t.Errorf("billed requests = %d, want 6: the 304 is free, the pull request read, 3 check-run pages, 1 status and 1 review cost", got)
 	}
-	for kind, want := range map[endpoint]int{endpointPull: 2, endpointCheckRuns: 3, endpointStatuses: 1, endpointReviews: 1, endpointMerge: 0} {
+	for kind, want := range map[endpoint]int{endpointPull: 2, endpointCheckRuns: 3, endpointStatuses: 1, endpointReviews: 1, endpointMerge: 0, endpointComments: 0, endpointGraphQL: 0} {
 		if got := len(fake.callsTo(kind)); got != want {
 			t.Errorf("endpoint %d requests = %d, want %d", kind, got, want)
 		}

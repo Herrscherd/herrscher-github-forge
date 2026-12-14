@@ -41,6 +41,7 @@ type fakeGitHub struct {
 	omitLink        bool
 	omitTotal       bool
 	pull            map[string]any
+	history         []string
 	checkRuns       []map[string]any
 	statuses        []map[string]any
 	reviews         []map[string]any
@@ -53,7 +54,7 @@ type fakeGitHub struct {
 
 func newFakeGitHub(t *testing.T, pull map[string]any) *fakeGitHub {
 	t.Helper()
-	return &fakeGitHub{t: t, requestPageSize: listingPageSize, pull: pull, fail: make(map[endpoint]int), mergeCode: http.StatusOK}
+	return &fakeGitHub{t: t, requestPageSize: listingPageSize, pull: pull, history: []string{priorCommitSHA}, fail: make(map[endpoint]int), mergeCode: http.StatusOK}
 }
 
 func (g *fakeGitHub) edit(change func()) {

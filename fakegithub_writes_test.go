@@ -3,12 +3,18 @@ package github
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
-const defaultThreadPage = 30
+const (
+	defaultThreadPage = 30
+	priorCommitSHA    = "1111111111111111111111111111111111111111"
+	mergeDocsURL      = "https://docs.github.com/rest/pulls/pulls#merge-a-pull-request"
+	headModifiedText  = "Head branch was modified. Review and try the merge again."
+)
 
 func reviewStateOf(event string) string {
 	switch event {
@@ -44,9 +50,19 @@ type graphQLCall struct {
 }
 
 func (g *fakeGitHub) head() string {
-	branch, _ := g.pull["head"].(map[string]any)
-	sha, _ := branch["sha"].(string)
+	branch, ok := g.pull["head"].(map[string]any)
+	if !ok {
+		return ""
+	}
+	sha, ok := branch["sha"].(string)
+	if !ok {
+		return ""
+	}
 	return sha
+}
+
+func (g *fakeGitHub) knownCommit(commit string) bool {
+	return commit == g.head() || slices.Contains(g.history, commit)
 }
 
 func (g *fakeGitHub) decode(r *http.Request, out any) {
@@ -55,8 +71,8 @@ func (g *fakeGitHub) decode(r *http.Request, out any) {
 	}
 }
 
-func (g *fakeGitHub) refuseStaleHead(w http.ResponseWriter, commit string) bool {
-	if commit == g.head() {
+func (g *fakeGitHub) refuseUnknownCommit(w http.ResponseWriter, commit string) bool {
+	if g.knownCommit(commit) {
 		return false
 	}
 	g.bill(w, false)
@@ -70,7 +86,7 @@ func (g *fakeGitHub) refuseStaleHead(w http.ResponseWriter, commit string) bool 
 func (g *fakeGitHub) postReview(w http.ResponseWriter, r *http.Request) {
 	var sent reviewPost
 	g.decode(r, &sent)
-	if g.refuseStaleHead(w, sent.CommitID) {
+	if g.refuseUnknownCommit(w, sent.CommitID) {
 		return
 	}
 	id := len(g.reviews) + 1
@@ -87,7 +103,7 @@ func (g *fakeGitHub) postReview(w http.ResponseWriter, r *http.Request) {
 func (g *fakeGitHub) postComment(w http.ResponseWriter, r *http.Request) {
 	var sent commentPost
 	g.decode(r, &sent)
-	if g.refuseStaleHead(w, sent.CommitID) {
+	if g.refuseUnknownCommit(w, sent.CommitID) {
 		return
 	}
 	id := len(g.threads) + 1
@@ -125,7 +141,7 @@ func (g *fakeGitHub) merge(w http.ResponseWriter, r *http.Request) {
 	g.decode(r, &sent)
 	if sent.SHA != "" && sent.SHA != g.head() {
 		g.bill(w, false)
-		writeJSON(g.t, w, http.StatusConflict, map[string]string{"message": "Head branch was modified"})
+		writeJSON(g.t, w, http.StatusConflict, map[string]string{"message": headModifiedText, "documentation_url": mergeDocsURL})
 		return
 	}
 	g.pull["state"] = "closed"
