@@ -17,7 +17,7 @@ var (
 	ErrFeedSilent = errors.New("pull request event feed went silent")
 	// ErrFeedEnded reports that the forge ended the pull request event feed, which the caller reads on a cadence after.
 	ErrFeedEnded = errors.New("pull request event feed ended")
-	// ErrWriteRejected reports that the forge refused a review, a line comment or a merge as invalid, for a reason that does not name a moved head.
+	// ErrWriteRejected reports that the forge refused a review, a line comment or a merge as invalid (422).
 	ErrWriteRejected = errors.New("forge rejected the write as invalid")
 )
 

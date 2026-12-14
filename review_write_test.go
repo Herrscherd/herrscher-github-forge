@@ -16,6 +16,7 @@ const (
 	testNodeID        = "PR_kwDOTest5"
 	testMovedHeadSHA  = "1111111111111111111111111111111111111111"
 	testRejectionBody = `{"message":"Validation Failed","errors":[{"resource":"PullRequestReviewComment","field":"body","code":"missing_field"}]}`
+	testAheadBody     = `{"message":"Validation Failed","errors":[{"resource":"PullRequest","field":"ahead","code":"invalid"}]}`
 	testHeadRejection = `{"message":"Validation Failed","errors":[{"field":"commit_id","code":"invalid"}]}`
 	testPathPull      = "/repos/acme/widgets/pulls/5"
 	testPathReviews   = "/repos/acme/widgets/pulls/5/reviews"
@@ -23,14 +24,14 @@ const (
 	testPathMerge     = "/repos/acme/widgets/pulls/5/merge"
 )
 
-func pullWithNodeID(node string) map[string]any {
+func pullWithNodeID() map[string]any {
 	pull := pullPayload(testPullNumber, "open", "", "clean")
-	pull["node_id"] = node
+	pull["node_id"] = testNodeID
 	return pull
 }
 
 func pullAtHead(head string) map[string]any {
-	pull := pullWithNodeID(testNodeID)
+	pull := pullWithNodeID()
 	pull["head"] = map[string]any{"ref": "feature", "sha": head}
 	return pull
 }
@@ -186,7 +187,7 @@ func TestMarkReadyForReviewSendsMutationWithNodeID(t *testing.T) {
 	var seen sentGraphQL
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /repos/acme/widgets/pulls/5", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, pullWithNodeID(testNodeID))
+		writeJSON(t, w, http.StatusOK, pullWithNodeID())
 	})
 	mux.Handle("POST /graphql", graphQLHandler(t, &seen, json.RawMessage(`{"markPullRequestReadyForReview":{"pullRequest":{"id":"`+testNodeID+`"}}}`)))
 	f, _ := newTestForge(t, mux)
@@ -229,7 +230,7 @@ func TestSubmitReviewSendsEventForEachVerdict(t *testing.T) {
 	for _, test := range tests {
 		mux := http.NewServeMux()
 		mux.HandleFunc("GET "+testPathPull, func(w http.ResponseWriter, _ *http.Request) {
-			writeJSON(t, w, http.StatusOK, pullWithNodeID(testNodeID))
+			writeJSON(t, w, http.StatusOK, pullWithNodeID())
 		})
 		mux.HandleFunc("POST "+testPathReviews, func(w http.ResponseWriter, r *http.Request) {
 			var sent map[string]any
@@ -272,7 +273,7 @@ func TestCommentOnLineSendsHeadCommitAndSide(t *testing.T) {
 	for side, want := range tests {
 		mux := http.NewServeMux()
 		mux.HandleFunc("GET "+testPathPull, func(w http.ResponseWriter, _ *http.Request) {
-			writeJSON(t, w, http.StatusOK, pullWithNodeID(testNodeID))
+			writeJSON(t, w, http.StatusOK, pullWithNodeID())
 		})
 		mux.HandleFunc("POST "+testPathComments, func(w http.ResponseWriter, r *http.Request) {
 			var sent struct {
@@ -364,19 +365,23 @@ func TestMergeAtHeadMovedHeadIsErrHeadMoved(t *testing.T) {
 	}
 }
 
-func TestMergeAtHeadMethodRefusedIsErrMergeMethodRefused(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("PUT "+testPathMerge, func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusMethodNotAllowed, map[string]string{"message": "Pull Request is not mergeable"})
-	})
-	f, _ := newTestForge(t, mux)
+func TestMergeAtHeadMethodRefusedReadsStateBack(t *testing.T) {
+	fake := newFakeGitHub(t, pullPayload(5, "open", "", "blocked"))
+	fake.mergeCode = http.StatusMethodNotAllowed
+	f := newFakeForge(t, fake)
 	err := f.MergeAtHead(t.Context(), mustMerge(t, testRepo(t)))
-	if !errors.Is(err, contracts.ErrMergeMethodRefused) {
-		t.Fatalf("err = %v, want ErrMergeMethodRefused", err)
+	refused, ok := errors.AsType[*contracts.ForgeMergeRefusedError](err)
+	if !ok {
+		t.Fatalf("err = %v, want ForgeMergeRefusedError", err)
+	}
+	if refused.State != contracts.MergeStateBlocked {
+		t.Errorf("refused state = %v, want blocked", refused.State)
+	}
+	if got := len(fake.callsTo(endpointPull)); got != 1 {
+		t.Errorf("pull request read %d times after a refused merge, want 1", got)
 	}
 	assertNoToken(t, err)
 }
-
 func TestMergeAtHeadSucceedsOnOK(t *testing.T) {
 	fake := newFakeGitHub(t, pullPayload(5, "open", "", "clean"))
 	f := newFakeForge(t, fake)
@@ -414,7 +419,7 @@ func TestGuardedWritesRefuseMovedHeadWithoutWriting(t *testing.T) {
 
 func TestWritesMapForbiddenToAccessErrorWithoutToken(t *testing.T) {
 	for _, verb := range writeVerbs(t) {
-		f, _ := newWriteForge(t, verb, pullWithNodeID(testNodeID), http.StatusForbidden, map[string]string{"message": "Resource not accessible by integration"})
+		f, _ := newWriteForge(t, verb, pullWithNodeID(), http.StatusForbidden, map[string]string{"message": "Resource not accessible by integration"})
 		err := verb.call(t.Context(), f, testRepo(t), mustCommit(t))
 		if !errors.Is(err, contracts.ErrForgeForbidden) {
 			t.Errorf("%s: err = %v, want ErrForgeForbidden", verb.name, err)
@@ -423,34 +428,41 @@ func TestWritesMapForbiddenToAccessErrorWithoutToken(t *testing.T) {
 	}
 }
 
-func TestWritesMapRejectedToErrWriteRejectedWithoutGitHubBody(t *testing.T) {
-	var answer map[string]any
-	if err := json.Unmarshal([]byte(testRejectionBody), &answer); err != nil {
-		t.Fatal(err)
-	}
-	for _, verb := range writeVerbs(t) {
-		f, _ := newWriteForge(t, verb, pullWithNodeID(testNodeID), http.StatusUnprocessableEntity, answer)
-		err := verb.call(t.Context(), f, testRepo(t), mustCommit(t))
-		if !errors.Is(err, ErrWriteRejected) {
-			t.Errorf("%s: err = %v, want ErrWriteRejected", verb.name, err)
+func TestWritesMapRejectedToErrWriteRejectedWhateverTheBody(t *testing.T) {
+	for _, body := range []string{testRejectionBody, testHeadRejection, testAheadBody} {
+		var answer map[string]any
+		if err := json.Unmarshal([]byte(body), &answer); err != nil {
+			t.Fatal(err)
 		}
-		if err != nil && strings.Contains(err.Error(), "Validation Failed") {
-			t.Errorf("%s: error carries the GitHub body: %v", verb.name, err)
+		for _, verb := range writeVerbs(t) {
+			f, _ := newWriteForge(t, verb, pullWithNodeID(), http.StatusUnprocessableEntity, answer)
+			err := verb.call(t.Context(), f, testRepo(t), mustCommit(t))
+			if !errors.Is(err, ErrWriteRejected) {
+				t.Errorf("%s answering %s: err = %v, want ErrWriteRejected", verb.name, body, err)
+			}
+			if errors.Is(err, contracts.ErrHeadMoved) {
+				t.Errorf("%s answering %s: a 422 became ErrHeadMoved", verb.name, body)
+			}
+			if err != nil && strings.Contains(err.Error(), "Validation Failed") {
+				t.Errorf("%s: error carries the GitHub body: %v", verb.name, err)
+			}
+			assertNoToken(t, err)
 		}
-		assertNoToken(t, err)
 	}
 }
 
-func TestWritesMapRejectedNamingHeadToErrHeadMoved(t *testing.T) {
-	var answer map[string]any
-	if err := json.Unmarshal([]byte(testHeadRejection), &answer); err != nil {
-		t.Fatal(err)
-	}
+func TestReviewWritesDoNotMapConflictToErrHeadMoved(t *testing.T) {
 	for _, verb := range writeVerbs(t) {
-		f, _ := newWriteForge(t, verb, pullWithNodeID(testNodeID), http.StatusUnprocessableEntity, answer)
+		if !verb.guarded {
+			continue
+		}
+		f, _ := newWriteForge(t, verb, pullWithNodeID(), http.StatusConflict, map[string]string{"message": "Conflict"})
 		err := verb.call(t.Context(), f, testRepo(t), mustCommit(t))
-		if !errors.Is(err, contracts.ErrHeadMoved) {
-			t.Errorf("%s: err = %v, want ErrHeadMoved", verb.name, err)
+		if errors.Is(err, contracts.ErrHeadMoved) {
+			t.Errorf("%s: a 409 became ErrHeadMoved, which only a merge answers", verb.name)
+		}
+		if !errors.Is(err, errUnexpectedStatus) {
+			t.Errorf("%s: err = %v, want errUnexpectedStatus", verb.name, err)
 		}
 	}
 }

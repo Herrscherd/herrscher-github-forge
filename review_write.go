@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strings"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
@@ -93,7 +92,7 @@ func (f *forge) SubmitReview(ctx context.Context, review contracts.ReviewSubmiss
 	if err != nil {
 		return err
 	}
-	if err := f.requireHead(ctx, ref, review.Head()); err != nil {
+	if err = f.requireHead(ctx, ref, review.Head()); err != nil {
 		return err
 	}
 	payload, err := encodeJSON(reviewSubmitWire{Event: event, Body: review.Body(), CommitID: review.Head().String()})
@@ -101,7 +100,7 @@ func (f *forge) SubmitReview(ctx context.Context, review contracts.ReviewSubmiss
 		return err
 	}
 	spec := request{method: http.MethodPost, target: f.pullURL(ref, "reviews"), body: payload}
-	return f.exchangeWrite(ctx, ref, spec, nil)
+	return f.exchangeWrite(ctx, spec)
 }
 
 func (f *forge) CommentOnLine(ctx context.Context, comment contracts.LineComment) error {
@@ -116,7 +115,7 @@ func (f *forge) CommentOnLine(ctx context.Context, comment contracts.LineComment
 	if err != nil {
 		return err
 	}
-	if err := f.requireHead(ctx, ref, comment.Head()); err != nil {
+	if err = f.requireHead(ctx, ref, comment.Head()); err != nil {
 		return err
 	}
 	payload, err := encodeJSON(lineCommentWire{
@@ -130,7 +129,7 @@ func (f *forge) CommentOnLine(ctx context.Context, comment contracts.LineComment
 		return err
 	}
 	spec := request{method: http.MethodPost, target: f.pullURL(ref, "comments"), body: payload}
-	return f.exchangeWrite(ctx, ref, spec, nil)
+	return f.exchangeWrite(ctx, spec)
 }
 
 func (f *forge) MergeAtHead(ctx context.Context, merge contracts.PullRequestMerge) error {
@@ -146,7 +145,25 @@ func (f *forge) MergeAtHead(ctx context.Context, merge contracts.PullRequestMerg
 		return err
 	}
 	spec := request{method: http.MethodPut, target: f.pullURL(ref, "merge"), body: payload}
-	return f.exchangeWrite(ctx, ref, spec, contracts.ErrMergeMethodRefused)
+	var refusedCode int
+	check := func(resp *http.Response) error {
+		if resp.StatusCode == statusHeadMoved || resp.StatusCode == statusMethodRefused {
+			refusedCode = resp.StatusCode
+			return nil
+		}
+		return f.writeStatus(ctx, resp)
+	}
+	err = f.exchangeChecked(ctx, spec, check, ignoreResponse)
+	if err != nil {
+		return err
+	}
+	switch refusedCode {
+	case statusHeadMoved:
+		return headMovedError(ref)
+	case statusMethodRefused:
+		return f.mergeRefusal(ctx, ref)
+	}
+	return nil
 }
 
 func (f *forge) requireHead(ctx context.Context, ref contracts.PullRequestRef, head contracts.CommitSHA) error {
@@ -164,39 +181,30 @@ func (f *forge) requireHead(ctx context.Context, ref contracts.PullRequestRef, h
 	return nil
 }
 
-func (f *forge) exchangeWrite(ctx context.Context, ref contracts.PullRequestRef, spec request, methodRefusal error) error {
+func (f *forge) exchangeWrite(ctx context.Context, spec request) error {
 	check := func(resp *http.Response) error {
-		return f.writeStatus(ctx, resp, ref, methodRefusal)
+		return f.writeStatus(ctx, resp)
 	}
 	return f.exchangeChecked(ctx, spec, check, ignoreResponse)
 }
 
-func (f *forge) writeStatus(ctx context.Context, resp *http.Response, ref contracts.PullRequestRef, methodRefusal error) error {
-	switch {
-	case resp.StatusCode == statusHeadMoved:
-		return headMovedError(ref)
-	case resp.StatusCode == statusMethodRefused && methodRefusal != nil:
-		return fmt.Errorf("pull request %d of %s: %w", ref.Number(), ref.Repo(), methodRefusal)
-	case resp.StatusCode == statusRejected:
-		return rejectedWriteError(resp, ref)
+func (f *forge) writeStatus(ctx context.Context, resp *http.Response) error {
+	if resp.StatusCode == statusRejected {
+		return fmt.Errorf("forge answered %d: %w", resp.StatusCode, ErrWriteRejected)
 	}
 	return f.statusError(ctx, resp, nil)
 }
 
-func rejectedWriteError(resp *http.Response, ref contracts.PullRequestRef) error {
-	answer, err := readBounded(resp.Body)
+func (f *forge) mergeRefusal(ctx context.Context, ref contracts.PullRequestRef) error {
+	read, err := f.fetchPull(ctx, ref, "")
 	if err != nil {
 		return err
 	}
-	if namesHead(answer) {
-		return headMovedError(ref)
+	pull, err := read.wire.toPullRequest(ref)
+	if err != nil {
+		return err
 	}
-	return fmt.Errorf("forge answered %d: %w", resp.StatusCode, ErrWriteRejected)
-}
-
-func namesHead(answer []byte) bool {
-	text := strings.ToLower(string(answer))
-	return strings.Contains(text, "head") || strings.Contains(text, "commit")
+	return &contracts.ForgeMergeRefusedError{State: pull.Merge}
 }
 
 func headMovedError(ref contracts.PullRequestRef) error {
