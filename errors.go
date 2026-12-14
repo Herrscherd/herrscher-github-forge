@@ -21,7 +21,6 @@ var (
 
 var (
 	errNoCredentials       = errors.New("no forge credentials were given to the GitHub plugin")
-	errInvalidMergeMethod  = errors.New("merge method names no method GitHub offers")
 	errUnknownIssueState   = errors.New("issue state is neither open nor closed")
 	errInvalidCursor       = errors.New("page cursor is not a page number of this listing")
 	errUnexpectedStatus    = errors.New("forge answered with an unexpected status")

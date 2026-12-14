@@ -51,6 +51,10 @@ const replyMutation = `mutation($input: AddPullRequestReviewThreadReplyInput!) {
   addPullRequestReviewThreadReply(input: $input) { comment { id } }
 }`
 
+const resolveMutation = `mutation($input: ResolveReviewThreadInput!) {
+  resolveReviewThread(input: $input) { thread { id } }
+}`
+
 type threadsResponse struct {
 	Repository *struct {
 		PullRequest *struct {
@@ -204,14 +208,10 @@ func (f *forge) ReplyToThread(ctx context.Context, thread contracts.ThreadRef, b
 	if err := f.checkRepo(thread.PullRequest().Repo()); err != nil {
 		return err
 	}
-	variables := map[string]any{
-		"input": map[string]any{
-			"pullRequestReviewThreadId": thread.ID(),
-			"body":                      body,
-		},
-	}
-	var ignored struct{}
-	return f.graphQL(ctx, replyMutation, variables, &ignored)
+	return f.mutate(ctx, replyMutation, map[string]any{
+		"pullRequestReviewThreadId": thread.ID(),
+		"body":                      body,
+	})
 }
 
 type pageInfoWire struct {
@@ -224,4 +224,11 @@ func (p pageInfoWire) cursor() contracts.PageCursor {
 		return ""
 	}
 	return contracts.PageCursor(p.EndCursor)
+}
+
+func (f *forge) ResolveThread(ctx context.Context, thread contracts.ThreadRef) error {
+	if err := f.checkRepo(thread.PullRequest().Repo()); err != nil {
+		return err
+	}
+	return f.mutate(ctx, resolveMutation, map[string]any{"threadId": thread.ID()})
 }

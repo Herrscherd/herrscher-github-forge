@@ -235,6 +235,11 @@ type graphQLFailureWire struct {
 	Message string `json:"message"`
 }
 
+func (f *forge) mutate(ctx context.Context, mutation string, input map[string]any) error {
+	var ignored struct{}
+	return f.graphQL(ctx, mutation, map[string]any{"input": input}, &ignored)
+}
+
 func (f *forge) graphQL(ctx context.Context, query string, variables map[string]any, out any) error {
 	payload, err := encodeJSON(graphQLRequest{Query: query, Variables: variables})
 	if err != nil {
