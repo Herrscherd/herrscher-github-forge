@@ -21,6 +21,8 @@ const (
 	endpointStatuses
 	endpointReviews
 	endpointMerge
+	endpointComments
+	endpointGraphQL
 )
 
 type fakeCall struct {
@@ -42,6 +44,7 @@ type fakeGitHub struct {
 	checkRuns       []map[string]any
 	statuses        []map[string]any
 	reviews         []map[string]any
+	threads         []map[string]any
 	fail            map[endpoint]int
 	mergeCode       int
 	billed          int
@@ -99,6 +102,10 @@ func classifyEndpoint(path string) (endpoint, string, bool) {
 		return endpointReviews, "", true
 	case "/repos/acme/widgets/pulls/5/merge":
 		return endpointMerge, "", true
+	case "/repos/acme/widgets/pulls/5/comments":
+		return endpointComments, "", true
+	case "/graphql":
+		return endpointGraphQL, "", true
 	}
 	parts := strings.Split(path, "/")
 	if len(parts) == 7 && parts[1] == "repos" && parts[4] == "commits" {
@@ -139,8 +146,11 @@ func (g *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case endpointPull:
 		g.respond(w, r, g.pull, "")
 	case endpointMerge:
-		g.bill(w, false)
-		writeJSON(g.t, w, g.mergeCode, map[string]bool{"merged": g.mergeCode == http.StatusOK})
+		g.merge(w, r)
+	case endpointComments:
+		g.postComment(w, r)
+	case endpointGraphQL:
+		g.graphQL(w, r)
 	case endpointCheckRuns:
 		g.servePage(w, r, g.checkRuns, func(page []map[string]any) any {
 			if g.omitTotal {
@@ -153,6 +163,10 @@ func (g *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return map[string]any{"state": "pending", "statuses": page}
 		})
 	case endpointReviews:
+		if r.Method == http.MethodPost {
+			g.postReview(w, r)
+			return
+		}
 		g.servePage(w, r, g.reviews, func(page []map[string]any) any {
 			return page
 		})
