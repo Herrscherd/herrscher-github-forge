@@ -79,7 +79,7 @@ Failures wrap the sentinels and error types of the contracts port:
 | 409 on a review or a line comment | an unexpected status, not `ErrHeadMoved` |
 | review or line comment whose head differs from the head of the pull request in the read made just before the write | `ErrHeadMoved`, and no write is sent; a head that moves between that read and the write is not caught here |
 | 403 on a review, a line comment or a merge | `ErrForgeForbidden` |
-| 422 on a review, a line comment or a merge, whatever its body says | `ErrWriteRejected`, with no GitHub body in the error |
+| 422 on a review, a line comment or a merge, whatever its body says | `ErrForgeWriteRefused`, with no GitHub body in the error |
 | a write error of any kind | the token never appears in the error |
 | `Issue` called with the number of a pull request | `ErrNamesPullRequest`, which also matches `ErrForgeNotFound` |
 | issue listing with a label that holds a comma, which the REST filter cannot express | `ErrInvalidLabel` and `ErrUnsupportedIssueFilter`, and no request is sent |

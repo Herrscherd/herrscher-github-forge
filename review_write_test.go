@@ -30,9 +30,9 @@ func pullWithNodeID() map[string]any {
 	return pull
 }
 
-func pullAtHead(head string) map[string]any {
+func pullAtMovedHead() map[string]any {
 	pull := pullWithNodeID()
-	pull["head"] = map[string]any{"ref": "feature", "sha": head}
+	pull["head"] = map[string]any{"ref": "feature", "sha": testMovedHeadSHA}
 	return pull
 }
 
@@ -382,6 +382,7 @@ func TestMergeAtHeadMethodRefusedReadsStateBack(t *testing.T) {
 	}
 	assertNoToken(t, err)
 }
+
 func TestMergeAtHeadSucceedsOnOK(t *testing.T) {
 	fake := newFakeGitHub(t, pullPayload(5, "open", "", "clean"))
 	f := newFakeForge(t, fake)
@@ -406,7 +407,7 @@ func TestGuardedWritesRefuseMovedHeadWithoutWriting(t *testing.T) {
 		if !verb.guarded {
 			continue
 		}
-		f, served := newWriteForge(t, verb, pullAtHead(testMovedHeadSHA), http.StatusOK, map[string]any{"id": 1})
+		f, served := newWriteForge(t, verb, pullAtMovedHead(), http.StatusOK, map[string]any{"id": 1})
 		err := verb.call(t.Context(), f, testRepo(t), mustCommit(t))
 		if !errors.Is(err, contracts.ErrHeadMoved) {
 			t.Errorf("%s: err = %v, want ErrHeadMoved", verb.name, err)
@@ -428,7 +429,7 @@ func TestWritesMapForbiddenToAccessErrorWithoutToken(t *testing.T) {
 	}
 }
 
-func TestWritesMapRejectedToErrWriteRejectedWhateverTheBody(t *testing.T) {
+func TestWritesMapRejectedToErrForgeWriteRefusedWhateverTheBody(t *testing.T) {
 	for _, body := range []string{testRejectionBody, testHeadRejection, testAheadBody} {
 		var answer map[string]any
 		if err := json.Unmarshal([]byte(body), &answer); err != nil {
@@ -437,8 +438,8 @@ func TestWritesMapRejectedToErrWriteRejectedWhateverTheBody(t *testing.T) {
 		for _, verb := range writeVerbs(t) {
 			f, _ := newWriteForge(t, verb, pullWithNodeID(), http.StatusUnprocessableEntity, answer)
 			err := verb.call(t.Context(), f, testRepo(t), mustCommit(t))
-			if !errors.Is(err, ErrWriteRejected) {
-				t.Errorf("%s answering %s: err = %v, want ErrWriteRejected", verb.name, body, err)
+			if !errors.Is(err, contracts.ErrForgeWriteRefused) {
+				t.Errorf("%s answering %s: err = %v, want ErrForgeWriteRefused", verb.name, body, err)
 			}
 			if errors.Is(err, contracts.ErrHeadMoved) {
 				t.Errorf("%s answering %s: a 422 became ErrHeadMoved", verb.name, body)

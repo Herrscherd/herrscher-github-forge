@@ -190,7 +190,7 @@ func (f *forge) exchangeWrite(ctx context.Context, spec request) error {
 
 func (f *forge) writeStatus(ctx context.Context, resp *http.Response) error {
 	if resp.StatusCode == statusRejected {
-		return fmt.Errorf("forge answered %d: %w", resp.StatusCode, ErrWriteRejected)
+		return fmt.Errorf("forge answered %d: %w", resp.StatusCode, contracts.ErrForgeWriteRefused)
 	}
 	return f.statusError(ctx, resp, nil)
 }
