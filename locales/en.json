@@ -1,0 +1,27 @@
+[
+  {
+    "id": "github.ui.rail.connections",
+    "description": "Label of the GitHub entry of the rail",
+    "other": "Connections"
+  },
+  {
+    "id": "github.ui.view.connections",
+    "description": "Title of the view listing the GitHub connections",
+    "other": "Connections"
+  },
+  {
+    "id": "github.ui.empty.connections",
+    "description": "Shown when no GitHub connection exists",
+    "other": "No GitHub connection yet"
+  },
+  {
+    "id": "github.ui.card.connection",
+    "description": "Title of the card of one GitHub connection",
+    "other": "Connection"
+  },
+  {
+    "id": "github.ui.field.name",
+    "description": "Label of the name of a connection",
+    "other": "Name"
+  }
+]

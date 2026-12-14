@@ -1,0 +1,42 @@
+{
+  "rail": [
+    {
+      "id": "github.repos",
+      "label": "github.ui.rail.connections",
+      "icon": "repos.svg",
+      "order": 60,
+      "opens": "github.connections"
+    }
+  ],
+  "views": [
+    {
+      "id": "github.connections",
+      "title": "github.ui.view.connections",
+      "root": {
+        "type": "list",
+        "empty": "github.ui.empty.connections",
+        "bind": {
+          "verb": ["github", "list"],
+          "refresh": {
+            "everySeconds": 300
+          }
+        },
+        "children": [
+          {
+            "type": "card",
+            "title": "github.ui.card.connection",
+            "icon": "repos.svg",
+            "children": [
+              {
+                "type": "fields",
+                "fields": [
+                  {"label": "github.ui.field.name", "path": "/name"}
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

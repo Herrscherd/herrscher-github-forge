@@ -1,0 +1,27 @@
+[
+  {
+    "id": "github.ui.rail.connections",
+    "description": "Libellé de l'entrée GitHub de la barre latérale",
+    "other": "Connexions"
+  },
+  {
+    "id": "github.ui.view.connections",
+    "description": "Titre de la vue qui liste les connexions GitHub",
+    "other": "Connexions"
+  },
+  {
+    "id": "github.ui.empty.connections",
+    "description": "Affiché quand aucune connexion GitHub n'existe",
+    "other": "Aucune connexion GitHub pour l'instant"
+  },
+  {
+    "id": "github.ui.card.connection",
+    "description": "Titre de la carte d'une connexion GitHub",
+    "other": "Connexion"
+  },
+  {
+    "id": "github.ui.field.name",
+    "description": "Libellé du nom d'une connexion",
+    "other": "Nom"
+  }
+]
