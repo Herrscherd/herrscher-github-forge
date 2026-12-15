@@ -172,6 +172,9 @@ func TestReviewVerbsRefuseForeignHost(t *testing.T) {
 		"ResolveThread": func() error {
 			return f.ResolveThread(t.Context(), mustThread(t, foreign))
 		},
+		"UnresolveThread": func() error {
+			return f.UnresolveThread(t.Context(), mustThread(t, foreign))
+		},
 		"MergeAtHead": func() error {
 			return f.MergeAtHead(t.Context(), mustMerge(t, foreign))
 		},
@@ -332,6 +335,35 @@ func TestResolveThreadRefusesZeroValueWithoutRequest(t *testing.T) {
 	})
 	f, _ := newTestForge(t, handler)
 	if err := f.ResolveThread(t.Context(), contracts.ThreadRef{}); !errors.Is(err, contracts.ErrInvalidRepoRef) {
+		t.Fatalf("err = %v, want ErrInvalidRepoRef", err)
+	}
+}
+
+func TestUnresolveThreadSendsMutation(t *testing.T) {
+	var seen sentGraphQL
+	f, _ := newTestForge(t, graphQLHandler(t, &seen, json.RawMessage(`{"unresolveReviewThread":{"thread":{"id":"T1"}}}`)))
+	if err := f.UnresolveThread(t.Context(), mustThread(t, testRepo(t))); err != nil {
+		t.Fatal(err)
+	}
+	input, ok := seen.Variables["input"].(map[string]any)
+	if !ok {
+		t.Fatalf("input = %v", seen.Variables["input"])
+	}
+	if input["threadId"] != "T1" {
+		t.Errorf("threadId = %v, want T1", input["threadId"])
+	}
+	if !strings.Contains(seen.Query, "unresolveReviewThread") {
+		t.Error("the mutation name is missing from the query")
+	}
+}
+
+func TestUnresolveThreadRefusesZeroValueWithoutRequest(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("a zero thread reached the server: %s %s", r.Method, r.URL)
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	f, _ := newTestForge(t, handler)
+	if err := f.UnresolveThread(t.Context(), contracts.ThreadRef{}); !errors.Is(err, contracts.ErrInvalidRepoRef) {
 		t.Fatalf("err = %v, want ErrInvalidRepoRef", err)
 	}
 }

@@ -55,6 +55,10 @@ const resolveMutation = `mutation($input: ResolveReviewThreadInput!) {
   resolveReviewThread(input: $input) { thread { id } }
 }`
 
+const unresolveMutation = `mutation($input: UnresolveReviewThreadInput!) {
+  unresolveReviewThread(input: $input) { thread { id } }
+}`
+
 type threadsResponse struct {
 	Repository *struct {
 		PullRequest *struct {
@@ -231,4 +235,11 @@ func (f *forge) ResolveThread(ctx context.Context, thread contracts.ThreadRef) e
 		return err
 	}
 	return f.mutate(ctx, resolveMutation, map[string]any{"threadId": thread.ID()})
+}
+
+func (f *forge) UnresolveThread(ctx context.Context, thread contracts.ThreadRef) error {
+	if err := f.checkRepo(thread.PullRequest().Repo()); err != nil {
+		return err
+	}
+	return f.mutate(ctx, unresolveMutation, map[string]any{"threadId": thread.ID()})
 }
