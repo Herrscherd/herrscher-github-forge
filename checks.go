@@ -2,11 +2,13 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
@@ -25,6 +27,8 @@ type checkRunFacts struct {
 	appID       int64
 	attempt     int64
 	fromActions bool
+	startedAt   time.Time
+	completedAt time.Time
 }
 
 func checkRunCheck(repo contracts.ForgeRepoRef, commit contracts.CommitSHA, facts checkRunFacts) (contracts.Check, error) {
@@ -32,7 +36,16 @@ func checkRunCheck(repo contracts.ForgeRepoRef, commit contracts.CommitSHA, fact
 	if err != nil {
 		return contracts.Check{}, fmt.Errorf("check run %q: %w", facts.name, err)
 	}
-	check := contracts.Check{Name: facts.name, Commit: commit, Status: status, URL: facts.url, AppID: facts.appID, Attempt: facts.attempt}
+	check := contracts.Check{
+		Name:        facts.name,
+		Commit:      commit,
+		Status:      status,
+		URL:         facts.url,
+		AppID:       facts.appID,
+		Attempt:     facts.attempt,
+		StartedAt:   facts.startedAt,
+		CompletedAt: facts.completedAt,
+	}
 	if check.Status == contracts.CheckCompleted {
 		check.Conclusion = checkRunConclusion(facts.conclusion)
 	}
@@ -156,12 +169,33 @@ type checkRunsWire struct {
 }
 
 type checkRunWire struct {
-	ID         int64    `json:"id"`
-	Name       string   `json:"name"`
-	Status     string   `json:"status"`
-	Conclusion string   `json:"conclusion"`
-	DetailsURL string   `json:"details_url"`
-	App        *appWire `json:"app"`
+	ID          int64    `json:"id"`
+	Name        string   `json:"name"`
+	Status      string   `json:"status"`
+	Conclusion  string   `json:"conclusion"`
+	DetailsURL  string   `json:"details_url"`
+	App         *appWire `json:"app"`
+	StartedAt   wireTime `json:"started_at"`
+	CompletedAt wireTime `json:"completed_at"`
+}
+
+type wireTime time.Time
+
+func (t *wireTime) UnmarshalJSON(data []byte) error {
+	*t = wireTime(parseWireInstant(data))
+	return nil
+}
+
+func parseWireInstant(data []byte) time.Time {
+	var text string
+	if json.Unmarshal(data, &text) != nil {
+		return time.Time{}
+	}
+	instant, err := time.Parse(time.RFC3339, text)
+	if err != nil {
+		return time.Time{}
+	}
+	return instant
 }
 
 type appWire struct {
@@ -180,7 +214,7 @@ type statusWire struct {
 	TargetURL string `json:"target_url"`
 }
 
-func (r checkRunWire) toCheck(repo contracts.ForgeRepoRef, commit contracts.CommitSHA) (contracts.Check, error) {
+func (r *checkRunWire) toCheck(repo contracts.ForgeRepoRef, commit contracts.CommitSHA) (contracts.Check, error) {
 	facts := checkRunFacts{
 		name:        r.Name,
 		status:      strings.ToUpper(r.Status),
@@ -189,6 +223,8 @@ func (r checkRunWire) toCheck(repo contracts.ForgeRepoRef, commit contracts.Comm
 		jobID:       r.ID,
 		attempt:     r.ID,
 		fromActions: r.App != nil && r.App.Slug == actionsAppSlug,
+		startedAt:   time.Time(r.StartedAt),
+		completedAt: time.Time(r.CompletedAt),
 	}
 	if r.App != nil {
 		facts.appID = r.App.ID
@@ -203,8 +239,8 @@ func checkRunChecks(repo contracts.ForgeRepoRef, commit contracts.CommitSHA) fun
 			return nil, err
 		}
 		checks := make([]contracts.Check, 0, len(wire.CheckRuns))
-		for _, run := range wire.CheckRuns {
-			check, err := run.toCheck(repo, commit)
+		for i := range wire.CheckRuns {
+			check, err := wire.CheckRuns[i].toCheck(repo, commit)
 			if err != nil {
 				return nil, err
 			}
