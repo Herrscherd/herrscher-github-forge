@@ -219,8 +219,8 @@ func checkRunChecks(repo contracts.ForgeRepoRef, commit contracts.CommitSHA) fun
 			return nil, err
 		}
 		checks := make([]contracts.Check, 0, len(wire.CheckRuns))
-		for _, run := range wire.CheckRuns {
-			check, err := run.toCheck(repo, commit)
+		for i := range wire.CheckRuns {
+			check, err := wire.CheckRuns[i].toCheck(repo, commit)
 			if err != nil {
 				return nil, err
 			}

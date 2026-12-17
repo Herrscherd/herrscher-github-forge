@@ -19,8 +19,8 @@ func actionsCheckRun(id int64, name, status, conclusion string) map[string]any {
 
 func checkNames(items []contracts.Check) []string {
 	names := make([]string, 0, len(items))
-	for _, item := range items {
-		names = append(names, item.Name)
+	for i := range items {
+		names = append(names, items[i].Name)
 	}
 	return names
 }
