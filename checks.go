@@ -194,7 +194,7 @@ type statusWire struct {
 	TargetURL string `json:"target_url"`
 }
 
-func (r checkRunWire) toCheck(repo contracts.ForgeRepoRef, commit contracts.CommitSHA) (contracts.Check, error) {
+func (r *checkRunWire) toCheck(repo contracts.ForgeRepoRef, commit contracts.CommitSHA) (contracts.Check, error) {
 	facts := checkRunFacts{
 		name:        r.Name,
 		status:      strings.ToUpper(r.Status),
