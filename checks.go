@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
@@ -25,6 +26,8 @@ type checkRunFacts struct {
 	appID       int64
 	attempt     int64
 	fromActions bool
+	startedAt   time.Time
+	completedAt time.Time
 }
 
 func checkRunCheck(repo contracts.ForgeRepoRef, commit contracts.CommitSHA, facts checkRunFacts) (contracts.Check, error) {
@@ -32,7 +35,16 @@ func checkRunCheck(repo contracts.ForgeRepoRef, commit contracts.CommitSHA, fact
 	if err != nil {
 		return contracts.Check{}, fmt.Errorf("check run %q: %w", facts.name, err)
 	}
-	check := contracts.Check{Name: facts.name, Commit: commit, Status: status, URL: facts.url, AppID: facts.appID, Attempt: facts.attempt}
+	check := contracts.Check{
+		Name:        facts.name,
+		Commit:      commit,
+		Status:      status,
+		URL:         facts.url,
+		AppID:       facts.appID,
+		Attempt:     facts.attempt,
+		StartedAt:   facts.startedAt,
+		CompletedAt: facts.completedAt,
+	}
 	if check.Status == contracts.CheckCompleted {
 		check.Conclusion = checkRunConclusion(facts.conclusion)
 	}
@@ -156,12 +168,14 @@ type checkRunsWire struct {
 }
 
 type checkRunWire struct {
-	ID         int64    `json:"id"`
-	Name       string   `json:"name"`
-	Status     string   `json:"status"`
-	Conclusion string   `json:"conclusion"`
-	DetailsURL string   `json:"details_url"`
-	App        *appWire `json:"app"`
+	ID          int64     `json:"id"`
+	Name        string    `json:"name"`
+	Status      string    `json:"status"`
+	Conclusion  string    `json:"conclusion"`
+	DetailsURL  string    `json:"details_url"`
+	App         *appWire  `json:"app"`
+	StartedAt   time.Time `json:"started_at"`
+	CompletedAt time.Time `json:"completed_at"`
 }
 
 type appWire struct {
@@ -189,6 +203,8 @@ func (r checkRunWire) toCheck(repo contracts.ForgeRepoRef, commit contracts.Comm
 		jobID:       r.ID,
 		attempt:     r.ID,
 		fromActions: r.App != nil && r.App.Slug == actionsAppSlug,
+		startedAt:   r.StartedAt,
+		completedAt: r.CompletedAt,
 	}
 	if r.App != nil {
 		facts.appID = r.App.ID
