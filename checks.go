@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/url"
@@ -168,14 +169,33 @@ type checkRunsWire struct {
 }
 
 type checkRunWire struct {
-	ID          int64     `json:"id"`
-	Name        string    `json:"name"`
-	Status      string    `json:"status"`
-	Conclusion  string    `json:"conclusion"`
-	DetailsURL  string    `json:"details_url"`
-	App         *appWire  `json:"app"`
-	StartedAt   time.Time `json:"started_at"`
-	CompletedAt time.Time `json:"completed_at"`
+	ID          int64    `json:"id"`
+	Name        string   `json:"name"`
+	Status      string   `json:"status"`
+	Conclusion  string   `json:"conclusion"`
+	DetailsURL  string   `json:"details_url"`
+	App         *appWire `json:"app"`
+	StartedAt   wireTime `json:"started_at"`
+	CompletedAt wireTime `json:"completed_at"`
+}
+
+type wireTime time.Time
+
+func (t *wireTime) UnmarshalJSON(data []byte) error {
+	*t = wireTime(parseWireInstant(data))
+	return nil
+}
+
+func parseWireInstant(data []byte) time.Time {
+	var text string
+	if json.Unmarshal(data, &text) != nil {
+		return time.Time{}
+	}
+	instant, err := time.Parse(time.RFC3339, text)
+	if err != nil {
+		return time.Time{}
+	}
+	return instant
 }
 
 type appWire struct {
@@ -203,8 +223,8 @@ func (r *checkRunWire) toCheck(repo contracts.ForgeRepoRef, commit contracts.Com
 		jobID:       r.ID,
 		attempt:     r.ID,
 		fromActions: r.App != nil && r.App.Slug == actionsAppSlug,
-		startedAt:   r.StartedAt,
-		completedAt: r.CompletedAt,
+		startedAt:   time.Time(r.StartedAt),
+		completedAt: time.Time(r.CompletedAt),
 	}
 	if r.App != nil {
 		facts.appID = r.App.ID
