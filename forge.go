@@ -73,4 +73,5 @@ var (
 	_ contracts.IssueWriter          = (*forge)(nil)
 	_ contracts.RequiredChecksSource = (*forge)(nil)
 	_ contracts.ForgeReviewer        = (*forge)(nil)
+	_ contracts.PullRequestLister    = (*forge)(nil)
 )
