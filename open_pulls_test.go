@@ -212,14 +212,14 @@ func TestOpenPullRequestsRefusesACursorThatIsNotAPage(t *testing.T) {
 	}
 }
 
-func TestOpenPullRequestsRefusesAHeadBranchTheContractRefuses(t *testing.T) {
+func TestOpenPullRequestsRefusesAnEmptyHeadBranch(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /repos/acme/widgets/pulls", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(t, w, http.StatusOK, []any{openPullPayload(9, "bad head", "", false)})
 	})
 	f, _ := newTestForge(t, mux)
-	if _, err := f.OpenPullRequests(t.Context(), testRepo(t), contracts.PageRequest{}); err == nil {
-		t.Fatal("an open pull request with no head branch was listed")
+	if _, err := f.OpenPullRequests(t.Context(), testRepo(t), contracts.PageRequest{}); !errors.Is(err, contracts.ErrInvalidRef) {
+		t.Fatalf("err = %v, want ErrInvalidRef for an empty head branch", err)
 	}
 }
 
