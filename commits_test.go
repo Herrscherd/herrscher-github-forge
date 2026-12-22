@@ -51,9 +51,10 @@ type compareRecorder struct {
 	head      atomic.Pointer[string]
 }
 
-func newCompareRecorder(t *testing.T, head string) *compareRecorder {
+func newCompareRecorder(t *testing.T) *compareRecorder {
 	t.Helper()
-	recorder := &compareRecorder{t: t, links: map[string]string{}}
+	recorder := &compareRecorder{t: t, links: make(map[string]string)}
+	head := commitHeadSHA
 	recorder.head.Store(&head)
 	return recorder
 }
@@ -102,7 +103,8 @@ func commitPageSHAs(items []contracts.PullRequestCommit) []string {
 }
 
 func threeCommitRecorder(t *testing.T) *compareRecorder {
-	recorder := newCompareRecorder(t, commitHeadSHA)
+	t.Helper()
+	recorder := newCompareRecorder(t)
 	recorder.total = 3
 	recorder.pages = map[string][]map[string]any{
 		"1": {
@@ -189,7 +191,7 @@ func TestPullRequestCommitsComparesTheShasNotTheBranchNames(t *testing.T) {
 }
 
 func TestPullRequestCommitsRefusesACountBelowTheTotal(t *testing.T) {
-	recorder := newCompareRecorder(t, commitHeadSHA)
+	recorder := newCompareRecorder(t)
 	recorder.total = 3
 	recorder.pages = map[string][]map[string]any{"1": {commitFixture(commitOneSHA, "One", "Ada", commitDate)}}
 	f := commitsForge(t, recorder)
@@ -200,7 +202,7 @@ func TestPullRequestCommitsRefusesACountBelowTheTotal(t *testing.T) {
 }
 
 func TestPullRequestCommitsRefusesMoreCommitsThanTheTotal(t *testing.T) {
-	recorder := newCompareRecorder(t, commitHeadSHA)
+	recorder := newCompareRecorder(t)
 	recorder.total = 1
 	recorder.pages = map[string][]map[string]any{"1": {
 		commitFixture(commitOneSHA, "One", "Ada", commitDate),
@@ -214,7 +216,7 @@ func TestPullRequestCommitsRefusesMoreCommitsThanTheTotal(t *testing.T) {
 }
 
 func TestPullRequestCommitsRefusesMoreCommitsThanTheTotalAcrossPages(t *testing.T) {
-	recorder := newCompareRecorder(t, commitHeadSHA)
+	recorder := newCompareRecorder(t)
 	recorder.total = 1
 	recorder.pages = map[string][]map[string]any{"1": {
 		commitFixture(commitOneSHA, "One", "Ada", commitDate),
@@ -229,7 +231,7 @@ func TestPullRequestCommitsRefusesMoreCommitsThanTheTotalAcrossPages(t *testing.
 }
 
 func TestPullRequestCommitsRefusesAPageThatNamesANextWithoutCommits(t *testing.T) {
-	recorder := newCompareRecorder(t, commitHeadSHA)
+	recorder := newCompareRecorder(t)
 	recorder.total = 2
 	recorder.pages = map[string][]map[string]any{"1": {}}
 	recorder.links["1"] = `<https://api.github.com/repos/acme/widgets/compare/x?page=2>; rel="next"`
@@ -241,7 +243,7 @@ func TestPullRequestCommitsRefusesAPageThatNamesANextWithoutCommits(t *testing.T
 }
 
 func TestPullRequestCommitsOfAnEmptyComparisonIsEmpty(t *testing.T) {
-	recorder := newCompareRecorder(t, commitHeadSHA)
+	recorder := newCompareRecorder(t)
 	recorder.pages = map[string][]map[string]any{"1": {}}
 	f := commitsForge(t, recorder)
 	page, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{})
@@ -312,7 +314,7 @@ func TestPullRequestCommitsPropagatesANotFoundPullRequest(t *testing.T) {
 }
 
 func TestPullRequestCommitsRefusesAnUnreadableCommitSHA(t *testing.T) {
-	recorder := newCompareRecorder(t, commitHeadSHA)
+	recorder := newCompareRecorder(t)
 	recorder.total = 1
 	recorder.pages = map[string][]map[string]any{"1": {commitFixture("not-a-sha", "One", "Ada", commitDate)}}
 	f := commitsForge(t, recorder)
@@ -337,7 +339,7 @@ func TestPullRequestCommitsPassesTheContractConformance(t *testing.T) {
 }
 
 func TestPullRequestCommitsListsTwoPagesOnceEach(t *testing.T) {
-	recorder := newCompareRecorder(t, commitHeadSHA)
+	recorder := newCompareRecorder(t)
 	recorder.total = 2
 	recorder.pages = map[string][]map[string]any{
 		"1": {commitFixture(commitOneSHA, "One", "Ada", commitDate)},

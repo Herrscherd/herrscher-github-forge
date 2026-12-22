@@ -91,11 +91,11 @@ func reviewRecordsByAccount(reviews []reviewWire) (map[string][]contracts.Review
 	return records, nil
 }
 
-func submissionOrder(a, b reviewWire) int {
+func submissionOrder(left, right reviewWire) int {
 	switch {
-	case a.newerThan(b):
+	case left.newerThan(right):
 		return 1
-	case b.newerThan(a):
+	case right.newerThan(left):
 		return -1
 	}
 	return 0

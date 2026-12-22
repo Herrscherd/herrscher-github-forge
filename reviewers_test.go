@@ -224,7 +224,11 @@ func TestPullRequestReviewersRefusesAListingOverTheReadLimit(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, openPullPayload(5, "Add widgets", "feat/widgets", false))
 	})
 	mux.HandleFunc("GET /repos/acme/widgets/pulls/5/reviews", func(w http.ResponseWriter, r *http.Request) {
-		number, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		number, err := strconv.Atoi(r.URL.Query().Get("page"))
+		if err != nil {
+			t.Errorf("unexpected reviews page %q: %v", r.URL.Query().Get("page"), err)
+			return
+		}
 		w.Header().Set(headerLink, fmt.Sprintf(`<https://api.github.com/repos/acme/widgets/pulls/5/reviews?page=%d>; rel="next"`, number+1))
 		writeJSON(t, w, http.StatusOK, []any{reviewerFixture(1, "ann", "APPROVED", "2026-11-20T09:00:00Z")})
 	})
