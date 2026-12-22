@@ -23,5 +23,15 @@
     "id": "github.ui.field.name",
     "description": "Label of the name of a connection",
     "other": "Name"
+  },
+  {
+    "id": "github.kind.github",
+    "description": "Help of the kind github",
+    "other": "GitHub, on github.com or an Enterprise server, signed in with a device code"
+  },
+  {
+    "id": "github.setting.host",
+    "description": "Help of the setting host",
+    "other": "the address of the GitHub server, like github.example.com; github.com when empty"
   }
 ]

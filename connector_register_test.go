@@ -5,6 +5,7 @@ import (
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
 	"github.com/Herrscherd/herrscher-contracts/connectortest"
+	"github.com/Herrscherd/herrscher-contracts/i18n"
 )
 
 func TestRegisteredAsAConnectorFamilyOfTheForgeKind(t *testing.T) {
@@ -28,4 +29,21 @@ func TestRegisteredAsAConnectorFamilyOfTheForgeKind(t *testing.T) {
 
 func TestConnectorPassesTheDeclarationChecks(t *testing.T) {
 	connectortest.CheckConnectorDeclarations(t, Connector())
+}
+
+func TestEveryHelpKeyOfTheConnectorHasATextInTheCatalog(t *testing.T) {
+	catalog, err := i18n.NewCatalog(nil, localeRoot{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, declared := range Connector().Kinds() {
+		if !catalog.Has(declared.Help) {
+			t.Errorf("kind %q: the help key %q has no text", declared.Name, declared.Help)
+		}
+		for _, setting := range declared.Settings {
+			if !catalog.Has(setting.Help) {
+				t.Errorf("setting %q: the help key %q has no text", setting.Key, setting.Help)
+			}
+		}
+	}
 }

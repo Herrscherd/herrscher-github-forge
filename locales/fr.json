@@ -23,5 +23,15 @@
     "id": "github.ui.field.name",
     "description": "Libellé du nom d'une connexion",
     "other": "Nom"
+  },
+  {
+    "id": "github.kind.github",
+    "description": "Aide du type github",
+    "other": "GitHub, sur github.com ou un serveur Enterprise, connexion par un code à saisir"
+  },
+  {
+    "id": "github.setting.host",
+    "description": "Aide du réglage host",
+    "other": "l'adresse du serveur GitHub, comme github.exemple.com ; github.com si vide"
   }
 ]
