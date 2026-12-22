@@ -22,11 +22,11 @@ func TestForgeRefusesARedirectToAnotherHost(t *testing.T) {
 	t.Cleanup(api.Close)
 
 	apiOnLocalhost := strings.Replace(api.URL, "127.0.0.1", "localhost", 1)
-	endpoints, err := parseEndpoints(apiOnLocalhost, apiOnLocalhost+"/graphql")
+	apiEndpoints, err := parseEndpoints(apiOnLocalhost, apiOnLocalhost+"/graphql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := newForge(mustHost(t), &fakeCreds{token: mustToken(t)}, endpoints, api.Client(), fixedClock)
+	f := newForge(mustHost(t), &fakeCreds{token: mustToken(t)}, apiEndpoints, api.Client(), fixedClock)
 
 	_, err = f.fetchPull(t.Context(), mustPullRef(t, testRepo(t)), "")
 	if !errors.Is(err, errForeignRedirect) {

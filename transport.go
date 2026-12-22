@@ -179,8 +179,8 @@ func followForeignHost(ctx context.Context) context.Context {
 }
 
 func mayFollowForeignHost(req *http.Request) bool {
-	allowed, _ := req.Context().Value(foreignHostKey{}).(bool)
-	return allowed
+	allowed, ok := req.Context().Value(foreignHostKey{}).(bool)
+	return ok && allowed
 }
 
 func dropAuthorizationAcrossOrigins(req *http.Request, via []*http.Request) error {
