@@ -27,7 +27,7 @@ func reviewerFixture(id int, login, state, submittedAt string) map[string]any {
 	}
 }
 
-func reviewersHandler(t *testing.T, reviewPages [][]any, requested []any, teams []any) http.Handler {
+func reviewersHandler(t *testing.T, reviewPages [][]any, requested, teams []any) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc(reviewersPullPath, func(w http.ResponseWriter, _ *http.Request) {
