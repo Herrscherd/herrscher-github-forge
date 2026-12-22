@@ -2,8 +2,11 @@ package github
 
 import (
 	"errors"
+	"fmt"
+	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -255,7 +258,7 @@ func TestPullRequestCommitsOfAnEmptyComparisonIsEmpty(t *testing.T) {
 	}
 }
 
-func TestPullRequestCommitsRefusesALimitThatDiffersFromTheCursor(t *testing.T) {
+func TestPullRequestCommitsRefusesALimitBelowTheCursorsPageSize(t *testing.T) {
 	recorder := threeCommitRecorder(t)
 	f := commitsForge(t, recorder)
 	ref := mustPullRef(t, testRepo(t))
@@ -264,12 +267,123 @@ func TestPullRequestCommitsRefusesALimitThatDiffersFromTheCursor(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := len(recorder.specs)
-	_, err = f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Cursor: first.Next, Limit: 5})
+	_, err = f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Cursor: first.Next, Limit: 1})
 	if !errors.Is(err, errInvalidCursor) {
-		t.Errorf("error = %v, want errInvalidCursor for a page size the cursor does not hold", err)
+		t.Errorf("error = %v, want errInvalidCursor for a limit under the cursor's page size", err)
 	}
 	if len(recorder.specs) != before {
 		t.Errorf("a refused cursor reached the forge %d times", len(recorder.specs)-before)
+	}
+}
+
+func TestPullRequestCommitsKeepsThePageSizeOfTheCursorForALargerLimit(t *testing.T) {
+	recorder := threeCommitRecorder(t)
+	f := commitsForge(t, recorder)
+	ref := mustPullRef(t, testRepo(t))
+	first, err := f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Cursor: first.Next, Limit: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := commitPageSHAs(second.Items); !slices.Equal(got, []string{commitThreeSHA}) {
+		t.Errorf("page = %v, want [%s]", got, commitThreeSHA)
+	}
+	if last := recorder.perPage[len(recorder.perPage)-1]; last != "2" {
+		t.Errorf("per_page = %q, want the cursor's page size 2", last)
+	}
+}
+
+func TestPullRequestCommitsRefusesACursorOfAnotherPullRequestOrRepository(t *testing.T) {
+	recorder := threeCommitRecorder(t)
+	f := commitsForge(t, recorder)
+	first, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherPull, err := contracts.NewPullRequestRef(testRepo(t), testPullNumber+1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherRepoPull, err := contracts.NewPullRequestRef(mustRepo(t, "github.com/acme/gadgets"), testPullNumber)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, ref := range map[string]contracts.PullRequestRef{"another pull request": otherPull, "another repository": otherRepoPull} {
+		before := len(recorder.specs)
+		_, err := f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Cursor: first.Next, Limit: 2})
+		if !errors.Is(err, errInvalidCursor) {
+			t.Errorf("%s: error = %v, want errInvalidCursor", name, err)
+		}
+		if len(recorder.specs) != before {
+			t.Errorf("%s: a refused cursor reached the forge", name)
+		}
+	}
+}
+
+func TestPullRequestCommitsRefusesTheCompareCapOnTheFirstPage(t *testing.T) {
+	recorder := newCompareRecorder(t)
+	recorder.total = compareCommitCap
+	recorder.pages = map[string][]map[string]any{"1": {commitFixture(commitOneSHA, "First line", "Ada", commitDate)}}
+	recorder.links["1"] = `<https://api.github.com/repos/acme/widgets/compare/x?page=2>; rel="next"`
+	f := commitsForge(t, recorder)
+	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{Limit: 100})
+	if !errors.Is(err, errCommitListingCapped) {
+		t.Errorf("error = %v, want errCommitListingCapped at the cap", err)
+	}
+	if len(recorder.specs) != 1 {
+		t.Errorf("requests = %d, want the refusal on the first page", len(recorder.specs))
+	}
+}
+
+func TestPullRequestCommitsListsEveryCommitBelowTheCompareCap(t *testing.T) {
+	const total = compareCommitCap - 1
+	recorder := newCompareRecorder(t)
+	recorder.total = total
+	recorder.pages = make(map[string][]map[string]any)
+	pageCount := total / 100
+	for page := 1; page <= pageCount+1; page++ {
+		var commits []map[string]any
+		for index := (page - 1) * 100; index < min(page*100, total); index++ {
+			commits = append(commits, commitFixture(fmt.Sprintf("%040x", index+1), "message", "Ada", commitDate))
+		}
+		recorder.pages[strconv.Itoa(page)] = commits
+		if page <= pageCount {
+			recorder.links[strconv.Itoa(page)] = fmt.Sprintf(`<https://api.github.com/repos/acme/widgets/compare/x?page=%d>; rel="next"`, page+1)
+		}
+	}
+	f := commitsForge(t, recorder)
+	ref := mustPullRef(t, testRepo(t))
+	listed := 0
+	cursor := contracts.PageCursor("")
+	for {
+		page, err := f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Cursor: cursor, Limit: 100})
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed += len(page.Items)
+		if page.Next == "" {
+			break
+		}
+		cursor = page.Next
+	}
+	if listed != total {
+		t.Errorf("listed = %d, want %d", listed, total)
+	}
+}
+
+func TestPullRequestCommitsRefusesASeenCountThatOverflows(t *testing.T) {
+	recorder := newCompareRecorder(t)
+	recorder.total = 5
+	recorder.pages = map[string][]map[string]any{"1": {commitFixture(commitOneSHA, "First line", "Ada", commitDate)}}
+	recorder.links["1"] = `<https://api.github.com/repos/acme/widgets/compare/x?page=2>; rel="next"`
+	f := commitsForge(t, recorder)
+	cursor := contracts.PageCursor(fmt.Sprintf("acme/widgets:%d:%s:%s:2:1:%d", testPullNumber, commitBaseSHA, commitHeadSHA, math.MaxInt))
+	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{Cursor: cursor, Limit: 2})
+	if !errors.Is(err, errCommitListingIncomplete) {
+		t.Errorf("error = %v, want errCommitListingIncomplete when seen is at the largest int", err)
 	}
 }
 
@@ -358,7 +472,7 @@ func TestPullRequestCommitsListsTwoPagesOnceEach(t *testing.T) {
 	if got := append(commitPageSHAs(first.Items), commitPageSHAs(second.Items)...); !slices.Equal(got, []string{commitOneSHA, commitTwoSHA}) {
 		t.Errorf("listed = %v, want each commit once in order", got)
 	}
-	if !strings.HasPrefix(string(first.Next), commitBaseSHA+":"+commitHeadSHA+":") {
-		t.Errorf("cursor = %q, want the base and head SHAs first", first.Next)
+	if !strings.Contains(string(first.Next), ":"+commitBaseSHA+":"+commitHeadSHA+":") {
+		t.Errorf("cursor = %q, want the base and head SHAs", first.Next)
 	}
 }

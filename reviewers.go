@@ -3,8 +3,11 @@ package github
 import (
 	"context"
 	"fmt"
+	"io"
 	"maps"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
@@ -33,11 +36,23 @@ func (f *forge) PullRequestReviewers(ctx context.Context, ref contracts.PullRequ
 	if err != nil {
 		return nil, err
 	}
-	var requested requestedReviewersWire
-	if err := f.getJSON(ctx, f.pullURL(ref, "requested_reviewers"), &requested); err != nil {
+	requested, _, err := readListing(ctx, f, f.requestedReviewersListing(ref), decodeRequestedReviewers)
+	if err != nil {
 		return nil, err
 	}
-	return reviewersOf(pull.wire.User.Login, requested.Users, reviews)
+	return reviewersOf(pull.wire.User.Login, requested, reviews)
+}
+
+func (f *forge) requestedReviewersListing(ref contracts.PullRequestRef) func(int) *url.URL {
+	return func(number int) *url.URL {
+		return f.pagedRepoURL(ref.Repo(), url.Values{}, number, "pulls", strconv.Itoa(ref.Number()), "requested_reviewers")
+	}
+}
+
+func decodeRequestedReviewers(body io.Reader) ([]actorWire, error) {
+	var page requestedReviewersWire
+	err := decodeJSON(body, &page)
+	return page.Users, err
 }
 
 func reviewersOf(author string, requested []actorWire, reviews []reviewWire) ([]contracts.PullRequestReviewer, error) {

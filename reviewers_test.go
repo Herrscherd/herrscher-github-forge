@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
@@ -173,6 +174,36 @@ func TestPullRequestReviewersListsEachAccountOnce(t *testing.T) {
 	got := reviewerStates(listReviewers(t, handler))
 	if want := []string{"sol:pending"}; !slices.Equal(got, want) {
 		t.Errorf("reviewers = %v, want %v: a request now makes the account pending once", got, want)
+	}
+}
+
+func TestPullRequestReviewersFollowsEveryRequestedReviewerPage(t *testing.T) {
+	inner := reviewersHandler(t, [][]any{{}}, nil, nil)
+	requestedPages := []map[string]any{
+		{"users": []any{reviewerAccount("alice", "User")}, "teams": []any{}},
+		{"users": []any{reviewerAccount("bob", "User")}, "teams": []any{map[string]any{"slug": "core"}}},
+		{"users": []any{reviewerAccount("carol", "User")}, "teams": []any{}},
+	}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/requested_reviewers") {
+			inner.ServeHTTP(w, r)
+			return
+		}
+		number, err := strconv.Atoi(r.URL.Query().Get("page"))
+		if err != nil || number < 1 || number > len(requestedPages) {
+			t.Errorf("unexpected requested reviewers page %q", r.URL.Query().Get("page"))
+			writeJSON(t, w, http.StatusOK, map[string]any{"users": []any{}, "teams": []any{}})
+			return
+		}
+		if number < len(requestedPages) {
+			w.Header().Set(headerLink, fmt.Sprintf(`<https://api.github.com/repos/acme/widgets/pulls/5/requested_reviewers?page=%d>; rel="next"`, number+1))
+		}
+		writeJSON(t, w, http.StatusOK, requestedPages[number-1])
+	})
+	got := reviewerStates(listReviewers(t, handler))
+	want := []string{"alice:pending", "bob:pending", "carol:pending"}
+	if !slices.Equal(got, want) {
+		t.Errorf("reviewers = %v, want every requested account across pages %v", got, want)
 	}
 }
 
