@@ -68,10 +68,12 @@ func (f *forge) repoURL(repo contracts.ForgeRepoRef, query url.Values, elements 
 }
 
 var (
-	_ contracts.Forge                = (*forge)(nil)
-	_ contracts.ConditionalIssues    = (*forge)(nil)
-	_ contracts.IssueWriter          = (*forge)(nil)
-	_ contracts.RequiredChecksSource = (*forge)(nil)
-	_ contracts.ForgeReviewer        = (*forge)(nil)
-	_ contracts.PullRequestLister    = (*forge)(nil)
+	_ contracts.Forge                     = (*forge)(nil)
+	_ contracts.ConditionalIssues         = (*forge)(nil)
+	_ contracts.IssueWriter               = (*forge)(nil)
+	_ contracts.RequiredChecksSource      = (*forge)(nil)
+	_ contracts.ForgeReviewer             = (*forge)(nil)
+	_ contracts.PullRequestLister         = (*forge)(nil)
+	_ contracts.PullRequestReviewerLister = (*forge)(nil)
+	_ contracts.PullRequestCommitLister   = (*forge)(nil)
 )

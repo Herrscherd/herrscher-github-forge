@@ -13,9 +13,10 @@ import (
 const pendingReview = "PENDING"
 
 type reviewWire struct {
-	ID          int64     `json:"id"`
-	State       string    `json:"state"`
-	SubmittedAt time.Time `json:"submitted_at"`
+	ID          int64      `json:"id"`
+	State       string     `json:"state"`
+	SubmittedAt time.Time  `json:"submitted_at"`
+	User        *actorWire `json:"user"`
 }
 
 func (r reviewWire) submitted() bool {

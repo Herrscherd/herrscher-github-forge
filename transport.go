@@ -172,11 +172,25 @@ func isSuccess(code int) bool {
 	return code >= http.StatusOK && code < http.StatusMultipleChoices
 }
 
+type foreignHostKey struct{}
+
+func followForeignHost(ctx context.Context) context.Context {
+	return context.WithValue(ctx, foreignHostKey{}, true)
+}
+
+func mayFollowForeignHost(req *http.Request) bool {
+	allowed, ok := req.Context().Value(foreignHostKey{}).(bool)
+	return ok && allowed
+}
+
 func dropAuthorizationAcrossOrigins(req *http.Request, via []*http.Request) error {
 	if len(via) >= maxRedirects {
 		return errTooManyRedirects
 	}
 	origin := via[0].URL
+	if req.URL.Host != origin.Host && !mayFollowForeignHost(via[0]) {
+		return fmt.Errorf("redirect to %s: %w", req.URL.Host, errForeignRedirect)
+	}
 	if req.URL.Scheme != origin.Scheme || req.URL.Host != origin.Host {
 		req.Header.Del(headerAuthorization)
 	}

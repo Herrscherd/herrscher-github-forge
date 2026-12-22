@@ -53,7 +53,7 @@ func (f *forge) JobLog(ctx context.Context, job contracts.JobRef, maxBytes int) 
 	}
 	spec := request{method: http.MethodGet, target: f.repoURL(job.Repo(), nil, "actions", "jobs", strconv.FormatInt(job.ID(), 10), "logs")}
 	var tail []byte
-	err := f.exchange(ctx, spec, func(_ contracts.ForgeToken, resp *http.Response) error {
+	err := f.exchange(followForeignHost(ctx), spec, func(_ contracts.ForgeToken, resp *http.Response) error {
 		var err error
 		tail, err = readTail(resp.Body, maxBytes, maxJobLogRead)
 		return err
