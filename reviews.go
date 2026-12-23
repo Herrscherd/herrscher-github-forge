@@ -16,6 +16,7 @@ type reviewWire struct {
 	ID          int64      `json:"id"`
 	State       string     `json:"state"`
 	SubmittedAt time.Time  `json:"submitted_at"`
+	CommitID    string     `json:"commit_id"`
 	User        *actorWire `json:"user"`
 }
 

@@ -13,7 +13,11 @@ import (
 	"github.com/Herrscherd/herrscher-contracts/forgetest"
 )
 
-const reviewersPullPath = "GET /repos/acme/widgets/pulls/5"
+const (
+	reviewersPullPath = "GET /repos/acme/widgets/pulls/5"
+	reviewedHeadSHA   = "1111111111111111111111111111111111111111"
+	reviewedOlderSHA  = "2222222222222222222222222222222222222222"
+)
 
 func reviewerAccount(login, kind string) map[string]any {
 	return map[string]any{"login": login, "id": 1, "type": kind}
@@ -24,8 +28,14 @@ func reviewerFixture(id int, login, state, submittedAt string) map[string]any {
 		"id":           id,
 		"state":        state,
 		"submitted_at": submittedAt,
+		"commit_id":    reviewedHeadSHA,
 		"user":         reviewerAccount(login, "User"),
 	}
+}
+
+func reviewOnCommit(review map[string]any, commit string) map[string]any {
+	review["commit_id"] = commit
+	return review
 }
 
 func reviewersHandler(t *testing.T, reviewPages [][]any, requested, teams []any) http.Handler {
@@ -117,6 +127,19 @@ func TestPullRequestReviewersDerivesStateFromTheLatestUndismissedReview(t *testi
 	}
 }
 
+func TestPullRequestReviewersKeepsAChangesRequestWhenRequestedAgain(t *testing.T) {
+	handler := reviewersHandler(t,
+		[][]any{{reviewerFixture(1, "lee", "CHANGES_REQUESTED", "2026-11-20T09:00:00Z")}},
+		[]any{reviewerAccount("lee", "User"), reviewerAccount("kim", "User")},
+		nil,
+	)
+	got := reviewerStates(listReviewers(t, handler))
+	want := []string{"kim:pending", "lee:changes_requested"}
+	if !slices.Equal(got, want) {
+		t.Errorf("reviewers = %v, want %v: a changes request stays blocking when the reviewer is requested again", got, want)
+	}
+}
+
 func TestPullRequestReviewersIgnoresPendingReviews(t *testing.T) {
 	handler := reviewersHandler(t,
 		[][]any{{reviewerFixture(1, "pia", "PENDING", "2026-11-20T09:00:00Z")}},
@@ -144,6 +167,37 @@ func TestPullRequestReviewersListsBots(t *testing.T) {
 	got := reviewerStates(listReviewers(t, handler))
 	if want := []string{"dependabot[bot]:commented"}; !slices.Equal(got, want) {
 		t.Errorf("reviewers = %v, want %v: a bot is an account too", got, want)
+	}
+}
+
+func TestPullRequestReviewersMarksAnApprovalOnAnotherCommitStale(t *testing.T) {
+	handler := reviewersHandler(t,
+		[][]any{{
+			reviewOnCommit(reviewerFixture(1, "mona", "APPROVED", "2026-11-20T09:00:00Z"), reviewedOlderSHA),
+			reviewOnCommit(reviewerFixture(2, "lee", "APPROVED", "2026-11-20T09:00:00Z"), reviewedHeadSHA),
+		}},
+		nil,
+		nil,
+	)
+	reviewers := listReviewers(t, handler)
+	stale := make(map[string]bool, len(reviewers))
+	for _, reviewer := range reviewers {
+		stale[reviewer.Account()] = reviewer.Stale()
+	}
+	if !stale["mona"] || stale["lee"] {
+		t.Errorf("stale = %v, want mona stale on the older commit and lee current on the head", stale)
+	}
+}
+
+func TestPullRequestReviewersRefusesAMalformedReviewCommit(t *testing.T) {
+	handler := reviewersHandler(t,
+		[][]any{{reviewOnCommit(reviewerFixture(1, "mona", "APPROVED", "2026-11-20T09:00:00Z"), "not-a-sha")}},
+		nil,
+		nil,
+	)
+	f, _ := newTestForge(t, handler)
+	if _, err := f.PullRequestReviewers(t.Context(), mustPullRef(t, testRepo(t))); err == nil {
+		t.Fatal("PullRequestReviewers accepted a review with a malformed commit")
 	}
 }
 

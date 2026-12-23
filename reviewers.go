@@ -40,7 +40,11 @@ func (f *forge) PullRequestReviewers(ctx context.Context, ref contracts.PullRequ
 	if err != nil {
 		return nil, err
 	}
-	return reviewersOf(pull.wire.User.Login, requested, reviews)
+	head, err := contracts.ParseCommitSHA(pull.wire.Head.SHA)
+	if err != nil {
+		return nil, fmt.Errorf("pull request head: %w", err)
+	}
+	return reviewersOf(pull.wire.User.Login, head, requested, reviews)
 }
 
 func (f *forge) requestedReviewersListing(ref contracts.PullRequestRef) func(int) *url.URL {
@@ -55,7 +59,7 @@ func decodeRequestedReviewers(body io.Reader) ([]actorWire, error) {
 	return page.Users, err
 }
 
-func reviewersOf(author string, requested []actorWire, reviews []reviewWire) ([]contracts.PullRequestReviewer, error) {
+func reviewersOf(author string, head contracts.CommitSHA, requested []actorWire, reviews []reviewWire) ([]contracts.PullRequestReviewer, error) {
 	records, err := reviewRecordsByAccount(reviews)
 	if err != nil {
 		return nil, err
@@ -76,11 +80,11 @@ func reviewersOf(author string, requested []actorWire, reviews []reviewWire) ([]
 		if strings.EqualFold(account, author) {
 			continue
 		}
-		state, listed := contracts.DeriveReviewerState(records[account], requestedNow[account])
+		standing, listed := contracts.DeriveReviewerState(records[account], requestedNow[account], head)
 		if !listed {
 			continue
 		}
-		reviewer, err := contracts.NewPullRequestReviewer(account, state)
+		reviewer, err := contracts.NewPullRequestReviewer(account, standing)
 		if err != nil {
 			return nil, fmt.Errorf("reviewer %q: %w", account, err)
 		}
@@ -101,6 +105,10 @@ func reviewRecordsByAccount(reviews []reviewWire) (map[string][]contracts.Review
 		if err != nil {
 			return nil, err
 		}
+		record.Commit, err = reviewCommitOf(review.CommitID)
+		if err != nil {
+			return nil, err
+		}
 		records[review.User.Login] = append(records[review.User.Login], record)
 	}
 	return records, nil
@@ -114,6 +122,17 @@ func submissionOrder(left, right reviewWire) int {
 		return -1
 	}
 	return 0
+}
+
+func reviewCommitOf(text string) (contracts.CommitSHA, error) {
+	if text == "" {
+		return contracts.CommitSHA{}, nil
+	}
+	commit, err := contracts.ParseCommitSHA(text)
+	if err != nil {
+		return contracts.CommitSHA{}, fmt.Errorf("review commit %q: %w", text, err)
+	}
+	return commit, nil
 }
 
 func reviewRecordOf(state string) (contracts.ReviewRecord, error) {
