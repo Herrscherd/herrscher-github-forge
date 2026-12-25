@@ -143,3 +143,24 @@ func TestOpenPullRequestRefusesZeroRepo(t *testing.T) {
 		t.Fatalf("err = %v, want ErrInvalidRepoRef", err)
 	}
 }
+
+func TestPullRequestCarriesTheDiffStatOnlyWhenGitHubGivesIt(t *testing.T) {
+	withStat := pullPayload(5, "open", "", "clean")
+	withStat["additions"] = 7
+	withStat["deletions"] = 2
+	got, err := readPullWith(t, newFakeGitHub(t, withStat))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Additions == nil || *got.Additions != 7 || got.Deletions == nil || *got.Deletions != 2 {
+		t.Fatalf("diffstat = %v/%v, want 7/2", got.Additions, got.Deletions)
+	}
+
+	got, err = readPullWith(t, newFakeGitHub(t, pullPayload(5, "open", "", "clean")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Additions != nil || got.Deletions != nil {
+		t.Fatalf("diffstat without GitHub figures = %v/%v, want none", got.Additions, got.Deletions)
+	}
+}

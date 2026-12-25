@@ -24,6 +24,8 @@ type pullWire struct {
 	State             string     `json:"state"`
 	MergedAt          string     `json:"merged_at"`
 	Draft             bool       `json:"draft"`
+	Additions         *int       `json:"additions"`
+	Deletions         *int       `json:"deletions"`
 	MergeableState    string     `json:"mergeable_state"`
 	AuthorAssociation string     `json:"author_association"`
 	User              actorWire  `json:"user"`
@@ -71,16 +73,18 @@ func (p pullWire) toPullRequest(ref contracts.PullRequestRef) (contracts.PullReq
 		return contracts.PullRequest{}, fmt.Errorf("pull request head: %w", err)
 	}
 	return contracts.PullRequest{
-		Ref:     ref,
-		Title:   p.Title,
-		URL:     p.HTMLURL,
-		Head:    p.Head.Ref,
-		Base:    p.Base.Ref,
-		HeadSHA: head,
-		State:   p.pullState(),
-		Draft:   p.Draft,
-		Merge:   mergeStateOf(p.MergeableState),
-		Author:  p.User.forgeActor(p.AuthorAssociation),
+		Ref:       ref,
+		Title:     p.Title,
+		URL:       p.HTMLURL,
+		Head:      p.Head.Ref,
+		Base:      p.Base.Ref,
+		HeadSHA:   head,
+		State:     p.pullState(),
+		Draft:     p.Draft,
+		Merge:     mergeStateOf(p.MergeableState),
+		Author:    p.User.forgeActor(p.AuthorAssociation),
+		Additions: p.Additions,
+		Deletions: p.Deletions,
 	}, nil
 }
 
