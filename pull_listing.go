@@ -8,16 +8,16 @@ import (
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
-const openPullsQuery = `query($owner: String!, $name: String!, $first: Int!, $after: String) {
+const pullListingQuery = `query($owner: String!, $name: String!, $first: Int!, $after: String, $states: [PullRequestState!]!, $withChecks: Boolean!) {
   repository(owner: $owner, name: $name) {
-    pullRequests(states: OPEN, first: $first, after: $after, orderBy: {field: CREATED_AT, direction: DESC}) {
+    pullRequests(states: $states, first: $first, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        number title url isDraft updatedAt headRefName baseRefName
+        number title url state isDraft updatedAt headRefName baseRefName
         author { login }
         labels(first: 100) { nodes { name } }
         assignees(first: 100) { nodes { __typename login ... on User { databaseId } ... on Bot { databaseId } } }
-        commits(last: 1) {
+        commits(last: 1) @include(if: $withChecks) {
           nodes {
             commit {
               oid
@@ -39,19 +39,20 @@ const openPullsQuery = `query($owner: String!, $name: String!, $first: Int!, $af
   }
 }`
 
-type openPullsResponse struct {
+type pullListingResponse struct {
 	Repository *struct {
 		PullRequests struct {
-			PageInfo pageInfoWire       `json:"pageInfo"`
-			Nodes    []openPullNodeWire `json:"nodes"`
+			PageInfo pageInfoWire   `json:"pageInfo"`
+			Nodes    []pullNodeWire `json:"nodes"`
 		} `json:"pullRequests"`
 	} `json:"repository"`
 }
 
-type openPullNodeWire struct {
+type pullNodeWire struct {
 	Number      int                       `json:"number"`
 	Title       string                    `json:"title"`
 	URL         string                    `json:"url"`
+	State       string                    `json:"state"`
 	IsDraft     bool                      `json:"isDraft"`
 	UpdatedAt   time.Time                 `json:"updatedAt"`
 	HeadRefName string                    `json:"headRefName"`
@@ -101,11 +102,19 @@ type rollupContextWire struct {
 	State      string `json:"state"`
 }
 
-func (f *forge) OpenPullRequests(ctx context.Context, repo contracts.ForgeRepoRef, page contracts.PageRequest) (contracts.Page[contracts.PullRequestSummary], error) {
+func (f *forge) PullRequests(ctx context.Context, repo contracts.ForgeRepoRef, query contracts.PullRequestQuery, page contracts.PageRequest) (contracts.Page[contracts.PullRequestSummary], error) {
 	if err := f.checkRepo(repo); err != nil {
 		return contracts.Page[contracts.PullRequestSummary]{}, err
 	}
+	if err := query.Validate(); err != nil {
+		return contracts.Page[contracts.PullRequestSummary]{}, err
+	}
 	limit, err := pageLimit(page)
+	if err != nil {
+		return contracts.Page[contracts.PullRequestSummary]{}, err
+	}
+	listed := query.Listed()
+	stateNames, err := graphQLPullStateNames(listed)
 	if err != nil {
 		return contracts.Page[contracts.PullRequestSummary]{}, err
 	}
@@ -114,9 +123,11 @@ func (f *forge) OpenPullRequests(ctx context.Context, repo contracts.ForgeRepoRe
 		"name":        repo.Name(),
 		"first":       limit,
 		afterVariable: cursorVariable(page.Cursor),
+		"states":      stateNames,
+		"withChecks":  checksAsked(listed),
 	}
-	var response openPullsResponse
-	err = f.graphQL(ctx, openPullsQuery, variables, &response)
+	var response pullListingResponse
+	err = f.graphQL(ctx, pullListingQuery, variables, &response)
 	if err != nil {
 		return contracts.Page[contracts.PullRequestSummary]{}, err
 	}
@@ -131,7 +142,47 @@ func (f *forge) OpenPullRequests(ctx context.Context, repo contracts.ForgeRepoRe
 	return contracts.Page[contracts.PullRequestSummary]{Items: items, Next: listing.PageInfo.cursor()}, nil
 }
 
-func pullSummariesOf(nodes []openPullNodeWire, repo contracts.ForgeRepoRef) ([]contracts.PullRequestSummary, error) {
+func graphQLPullStateNames(states []contracts.PullRequestState) ([]string, error) {
+	names := make([]string, 0, len(states))
+	for index := range states {
+		name, err := graphQLPullStateName(states[index])
+		if err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, nil
+}
+
+func graphQLPullStateName(state contracts.PullRequestState) (string, error) {
+	switch state {
+	case contracts.PullRequestOpen:
+		return "OPEN", nil
+	case contracts.PullRequestClosed:
+		return "CLOSED", nil
+	case contracts.PullRequestMerged:
+		return "MERGED", nil
+	}
+	return "", fmt.Errorf("pull request state %d: %w", int(state), contracts.ErrInvalidPullRequestQuery)
+}
+
+func pullStateOf(name string) (contracts.PullRequestState, error) {
+	switch name {
+	case "OPEN":
+		return contracts.PullRequestOpen, nil
+	case "CLOSED":
+		return contracts.PullRequestClosed, nil
+	case "MERGED":
+		return contracts.PullRequestMerged, nil
+	}
+	return 0, fmt.Errorf("pull request state %s: %w", quotedValue(name), errUnexpectedValue)
+}
+
+func checksAsked(listed []contracts.PullRequestState) bool {
+	return len(listed) == 1 && listed[0] == contracts.PullRequestOpen
+}
+
+func pullSummariesOf(nodes []pullNodeWire, repo contracts.ForgeRepoRef) ([]contracts.PullRequestSummary, error) {
 	items := make([]contracts.PullRequestSummary, 0, len(nodes))
 	for index := range nodes {
 		summary, err := nodes[index].toSummary(repo)
@@ -143,8 +194,12 @@ func pullSummariesOf(nodes []openPullNodeWire, repo contracts.ForgeRepoRef) ([]c
 	return items, nil
 }
 
-func (n openPullNodeWire) toSummary(repo contracts.ForgeRepoRef) (contracts.PullRequestSummary, error) {
+func (n pullNodeWire) toSummary(repo contracts.ForgeRepoRef) (contracts.PullRequestSummary, error) {
 	ref, err := contracts.NewPullRequestRef(repo, n.Number)
+	if err != nil {
+		return contracts.PullRequestSummary{}, fmt.Errorf("pull request %d: %w", n.Number, err)
+	}
+	state, err := pullStateOf(n.State)
 	if err != nil {
 		return contracts.PullRequestSummary{}, fmt.Errorf("pull request %d: %w", n.Number, err)
 	}
@@ -160,6 +215,7 @@ func (n openPullNodeWire) toSummary(repo contracts.ForgeRepoRef) (contracts.Pull
 		Ref:       ref,
 		Title:     n.Title,
 		URL:       n.URL,
+		State:     state,
 		Head:      head,
 		Base:      base,
 		Draft:     n.IsDraft,
@@ -171,14 +227,14 @@ func (n openPullNodeWire) toSummary(repo contracts.ForgeRepoRef) (contracts.Pull
 	})
 }
 
-func (n openPullNodeWire) authorLogin() string {
+func (n pullNodeWire) authorLogin() string {
 	if n.Author == nil {
 		return ""
 	}
 	return n.Author.Login
 }
 
-func (n openPullNodeWire) labelNames() []string {
+func (n pullNodeWire) labelNames() []string {
 	names := make([]string, 0, len(n.Labels.Nodes))
 	for _, label := range n.Labels.Nodes {
 		names = append(names, label.Name)
@@ -186,7 +242,7 @@ func (n openPullNodeWire) labelNames() []string {
 	return names
 }
 
-func (n openPullNodeWire) assigneeActors() []contracts.ForgeActor {
+func (n pullNodeWire) assigneeActors() []contracts.ForgeActor {
 	actors := make([]contracts.ForgeActor, 0, len(n.Assignees.Nodes))
 	for _, assignee := range n.Assignees.Nodes {
 		actors = append(actors, actorWire{Login: assignee.Login, ID: assignee.DatabaseID, Type: assignee.TypeName}.forgeActor(""))
@@ -194,7 +250,7 @@ func (n openPullNodeWire) assigneeActors() []contracts.ForgeActor {
 	return actors
 }
 
-func (n openPullNodeWire) checkState(repo contracts.ForgeRepoRef) contracts.ChecksState {
+func (n pullNodeWire) checkState(repo contracts.ForgeRepoRef) contracts.ChecksState {
 	if len(n.Commits.Nodes) == 0 {
 		return contracts.ChecksUnknown
 	}
