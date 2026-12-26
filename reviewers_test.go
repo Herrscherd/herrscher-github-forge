@@ -42,7 +42,7 @@ func reviewersHandler(t *testing.T, reviewPages [][]any, requested, teams []any)
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc(reviewersPullPath, func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, openPullPayload(5, "Add widgets", "feat/widgets", false))
+		writeJSON(t, w, http.StatusOK, widgetsPullPayload())
 	})
 	mux.HandleFunc("GET /repos/acme/widgets/pulls/5/requested_reviewers", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(t, w, http.StatusOK, map[string]any{"users": requested, "teams": teams})
@@ -288,7 +288,7 @@ func TestPullRequestReviewersRefusesAnUnknownReviewState(t *testing.T) {
 func TestPullRequestReviewersPropagatesAForbiddenReviewsListing(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(reviewersPullPath, func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, openPullPayload(5, "Add widgets", "feat/widgets", false))
+		writeJSON(t, w, http.StatusOK, widgetsPullPayload())
 	})
 	mux.HandleFunc("GET /repos/acme/widgets/pulls/5/reviews", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(t, w, http.StatusForbidden, map[string]any{"message": "forbidden"})
@@ -306,7 +306,7 @@ func TestPullRequestReviewersPropagatesAForbiddenReviewsListing(t *testing.T) {
 func TestPullRequestReviewersRefusesAListingOverTheReadLimit(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(reviewersPullPath, func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, openPullPayload(5, "Add widgets", "feat/widgets", false))
+		writeJSON(t, w, http.StatusOK, widgetsPullPayload())
 	})
 	mux.HandleFunc("GET /repos/acme/widgets/pulls/5/reviews", func(w http.ResponseWriter, r *http.Request) {
 		number, err := strconv.Atoi(r.URL.Query().Get("page"))

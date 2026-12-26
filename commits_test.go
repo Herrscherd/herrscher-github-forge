@@ -37,7 +37,7 @@ func commitFixture(sha, message, author, date string) map[string]any {
 }
 
 func pullWithHead(head string) map[string]any {
-	payload := openPullPayload(5, "Add widgets", "feat/widgets", false)
+	payload := widgetsPullPayload()
 	payload["head"] = map[string]any{"ref": "feat/widgets", "sha": head}
 	payload["base"] = map[string]any{"ref": "main", "sha": commitBaseSHA}
 	return payload

@@ -116,7 +116,8 @@ func (f *forge) OpenPullRequests(ctx context.Context, repo contracts.ForgeRepoRe
 		afterVariable: cursorVariable(page.Cursor),
 	}
 	var response openPullsResponse
-	if err := f.graphQL(ctx, openPullsQuery, variables, &response); err != nil {
+	err = f.graphQL(ctx, openPullsQuery, variables, &response)
+	if err != nil {
 		return contracts.Page[contracts.PullRequestSummary]{}, err
 	}
 	if response.Repository == nil {

@@ -15,22 +15,26 @@ import (
 	"github.com/Herrscherd/herrscher-contracts/forgetest"
 )
 
-func openPullPayload(number int, title, head string, draft bool) map[string]any {
+func widgetsPullPayload() map[string]any {
 	return map[string]any{
-		"number":             number,
-		"title":              title,
-		"html_url":           "https://github.com/acme/widgets/pull/" + strconv.Itoa(number),
+		"number":             5,
+		"title":              "Add widgets",
+		"html_url":           "https://github.com/acme/widgets/pull/5",
 		"state":              "open",
-		"draft":              draft,
+		"draft":              false,
 		"merged_at":          nil,
 		"author_association": "CONTRIBUTOR",
 		"user":               map[string]any{"login": "octocat", "id": 1, "type": "User"},
-		"head":               map[string]any{"ref": head, "sha": "1111111111111111111111111111111111111111"},
+		"head":               map[string]any{"ref": "feat/widgets", "sha": "1111111111111111111111111111111111111111"},
 		"base":               map[string]any{"ref": "main", "sha": "2222222222222222222222222222222222222222"},
 	}
 }
 
 func openPullNode(number int, title, head string) map[string]any {
+	return openPullNodeWithRollup(number, title, head, nil)
+}
+
+func openPullNodeWithRollup(number int, title, head string, rollup any) map[string]any {
 	return map[string]any{
 		"number":      number,
 		"title":       title,
@@ -45,7 +49,7 @@ func openPullNode(number int, title, head string) map[string]any {
 		"commits": map[string]any{"nodes": []any{
 			map[string]any{"commit": map[string]any{
 				"oid":               "1111111111111111111111111111111111111111",
-				"statusCheckRollup": nil,
+				"statusCheckRollup": rollup,
 			}},
 		}},
 	}
@@ -66,16 +70,11 @@ func openPullsData(t *testing.T, hasNext bool, cursor string, nodes ...map[strin
 	return raw
 }
 
-func withHeadRollup(node map[string]any, contexts ...map[string]any) map[string]any {
-	commits := node["commits"].(map[string]any)["nodes"].([]any)
-	commit := commits[0].(map[string]any)["commit"].(map[string]any)
-	commit["statusCheckRollup"] = map[string]any{
-		"contexts": map[string]any{
-			"pageInfo": map[string]any{"hasNextPage": false},
-			"nodes":    contexts,
-		},
-	}
-	return node
+func checkRollup(hasNext bool, contexts ...map[string]any) map[string]any {
+	return map[string]any{"contexts": map[string]any{
+		"pageInfo": map[string]any{"hasNextPage": hasNext},
+		"nodes":    contexts,
+	}}
 }
 
 func openPullNumbers(items []contracts.PullRequestSummary) []int {
@@ -195,11 +194,11 @@ func TestOpenPullRequestsReadsTheChecksOfTheLastCommit(t *testing.T) {
 		want contracts.ChecksState
 	}{
 		{name: "no rollup", node: openPullNode(1, "t", "a"), want: contracts.ChecksNone},
-		{name: "a passed run", node: withHeadRollup(openPullNode(1, "t", "a"), passedRun), want: contracts.ChecksPassed},
-		{name: "a failed run", node: withHeadRollup(openPullNode(1, "t", "a"), passedRun, failedRun), want: contracts.ChecksFailed},
-		{name: "a pending status", node: withHeadRollup(openPullNode(1, "t", "a"), passedRun, pendingStatus), want: contracts.ChecksPending},
-		{name: "a run in progress", node: withHeadRollup(openPullNode(1, "t", "a"), runningRun), want: contracts.ChecksPending},
-		{name: "a context type the forge does not know", node: withHeadRollup(openPullNode(1, "t", "a"), map[string]any{"__typename": "Mystery"}), want: contracts.ChecksUnknown},
+		{name: "a passed run", node: openPullNodeWithRollup(1, "t", "a", checkRollup(false, passedRun)), want: contracts.ChecksPassed},
+		{name: "a failed run", node: openPullNodeWithRollup(1, "t", "a", checkRollup(false, passedRun, failedRun)), want: contracts.ChecksFailed},
+		{name: "a pending status", node: openPullNodeWithRollup(1, "t", "a", checkRollup(false, passedRun, pendingStatus)), want: contracts.ChecksPending},
+		{name: "a run in progress", node: openPullNodeWithRollup(1, "t", "a", checkRollup(false, runningRun)), want: contracts.ChecksPending},
+		{name: "a context type the forge does not know", node: openPullNodeWithRollup(1, "t", "a", checkRollup(false, map[string]any{"__typename": "Mystery"})), want: contracts.ChecksUnknown},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -216,12 +215,9 @@ func TestOpenPullRequestsReadsTheChecksOfTheLastCommit(t *testing.T) {
 }
 
 func TestOpenPullRequestsOfAHeadWithMoreContextsThanOnePageIsUnknown(t *testing.T) {
-	node := openPullNode(1, "t", "a")
-	commit := node["commits"].(map[string]any)["nodes"].([]any)[0].(map[string]any)["commit"].(map[string]any)
-	commit["statusCheckRollup"] = map[string]any{"contexts": map[string]any{
-		"pageInfo": map[string]any{"hasNextPage": true},
-		"nodes":    []any{map[string]any{"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"}},
-	}}
+	node := openPullNodeWithRollup(1, "t", "a", checkRollup(true, map[string]any{
+		"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS",
+	}))
 	f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "", node)))
 	page, err := f.OpenPullRequests(t.Context(), testRepo(t), contracts.PageRequest{})
 	if err != nil {
@@ -316,8 +312,8 @@ func TestOpenPullRequestsPassesTheContractConformance(t *testing.T) {
 }
 
 func TestOpenPullRequestsWithAnUnknownCheckKeepsTheOtherPulls(t *testing.T) {
-	unknown := withHeadRollup(openPullNode(1, "unknown", "a"), map[string]any{"__typename": "Mystery"})
-	known := withHeadRollup(openPullNode(2, "known", "b"), map[string]any{"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"})
+	unknown := openPullNodeWithRollup(1, "unknown", "a", checkRollup(false, map[string]any{"__typename": "Mystery"}))
+	known := openPullNodeWithRollup(2, "known", "b", checkRollup(false, map[string]any{"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"}))
 	f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "", unknown, known)))
 	page, err := f.OpenPullRequests(t.Context(), testRepo(t), contracts.PageRequest{})
 	if err != nil {
