@@ -1,10 +1,12 @@
 package github
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -13,19 +15,66 @@ import (
 	"github.com/Herrscherd/herrscher-contracts/forgetest"
 )
 
-func openPullPayload(number int, title, head string, draft bool) map[string]any {
+func widgetsPullPayload() map[string]any {
 	return map[string]any{
-		"number":             number,
-		"title":              title,
-		"html_url":           "https://github.com/acme/widgets/pull/" + strconv.Itoa(number),
+		"number":             5,
+		"title":              "Add widgets",
+		"html_url":           "https://github.com/acme/widgets/pull/5",
 		"state":              "open",
-		"draft":              draft,
+		"draft":              false,
 		"merged_at":          nil,
 		"author_association": "CONTRIBUTOR",
 		"user":               map[string]any{"login": "octocat", "id": 1, "type": "User"},
-		"head":               map[string]any{"ref": head, "sha": "1111111111111111111111111111111111111111"},
+		"head":               map[string]any{"ref": "feat/widgets", "sha": "1111111111111111111111111111111111111111"},
 		"base":               map[string]any{"ref": "main", "sha": "2222222222222222222222222222222222222222"},
 	}
+}
+
+func openPullNode(number int, title, head string) map[string]any {
+	return openPullNodeWithRollup(number, title, head, nil)
+}
+
+func openPullNodeWithRollup(number int, title, head string, rollup any) map[string]any {
+	return map[string]any{
+		"number":      number,
+		"title":       title,
+		"url":         "https://github.com/acme/widgets/pull/" + strconv.Itoa(number),
+		"isDraft":     false,
+		"updatedAt":   "2026-12-20T10:30:00Z",
+		"headRefName": head,
+		"baseRefName": "main",
+		"author":      map[string]any{"login": "octocat"},
+		"labels":      map[string]any{"nodes": []any{}},
+		"assignees":   map[string]any{"nodes": []any{}},
+		"commits": map[string]any{"nodes": []any{
+			map[string]any{"commit": map[string]any{
+				"oid":               "1111111111111111111111111111111111111111",
+				"statusCheckRollup": rollup,
+			}},
+		}},
+	}
+}
+
+func openPullsData(t *testing.T, hasNext bool, cursor string, nodes ...map[string]any) json.RawMessage {
+	t.Helper()
+	if nodes == nil {
+		nodes = []map[string]any{}
+	}
+	raw, err := json.Marshal(map[string]any{"repository": map[string]any{"pullRequests": map[string]any{
+		"pageInfo": map[string]any{"hasNextPage": hasNext, "endCursor": cursor},
+		"nodes":    nodes,
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func checkRollup(hasNext bool, contexts ...map[string]any) map[string]any {
+	return map[string]any{"contexts": map[string]any{
+		"pageInfo": map[string]any{"hasNextPage": hasNext},
+		"nodes":    contexts,
+	}}
 }
 
 func openPullNumbers(items []contracts.PullRequestSummary) []int {
@@ -37,17 +86,13 @@ func openPullNumbers(items []contracts.PullRequestSummary) []int {
 }
 
 func TestOpenPullRequestsMapsEachFieldOfAFullPage(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /repos/acme/widgets/pulls", func(w http.ResponseWriter, r *http.Request) {
-		if got := r.URL.Query().Get("state"); got != "open" {
-			t.Errorf("state = %q, want open", got)
-		}
-		writeJSON(t, w, http.StatusOK, []any{
-			openPullPayload(7, "Add widgets", "feat/widgets", false),
-			openPullPayload(8, "WIP: gears", "feat/gears", true),
-		})
-	})
-	f, _ := newTestForge(t, mux)
+	first := openPullNode(7, "Add widgets", "feat/widgets")
+	first["labels"] = map[string]any{"nodes": []any{map[string]any{"name": "enhancement"}}}
+	first["assignees"] = map[string]any{"nodes": []any{map[string]any{"__typename": "User", "login": "alice", "databaseId": 42}}}
+	second := openPullNode(8, "WIP: gears", "feat/gears")
+	second["isDraft"] = true
+	var seen sentGraphQL
+	f, _ := newTestForge(t, graphQLHandler(t, &seen, openPullsData(t, false, "", first, second)))
 	page, err := f.OpenPullRequests(t.Context(), testRepo(t), contracts.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
@@ -55,36 +100,44 @@ func TestOpenPullRequestsMapsEachFieldOfAFullPage(t *testing.T) {
 	if got := openPullNumbers(page.Items); !slices.Equal(got, []int{7, 8}) || page.Next != "" {
 		t.Fatalf("page = %v next %q, want [7 8] and no next", got, page.Next)
 	}
-	first := page.Items[0]
-	if first.Title() != "Add widgets" || first.URL() != "https://github.com/acme/widgets/pull/7" || first.Author() != "octocat" {
-		t.Errorf("summary = title %q url %q author %q", first.Title(), first.URL(), first.Author())
+	if seen.Variables["owner"] != "acme" || seen.Variables["name"] != "widgets" || seen.Variables["first"] != float64(defaultPageSize) {
+		t.Errorf("variables = %v, want the repository and the default page size", seen.Variables)
 	}
-	if first.Head().String() != "feat/widgets" || first.Base().String() != "main" || first.Draft() {
-		t.Errorf("summary branches = %s to %s draft %v", first.Head(), first.Base(), first.Draft())
+	summary := page.Items[0]
+	if summary.Title() != "Add widgets" || summary.URL() != "https://github.com/acme/widgets/pull/7" || summary.Author() != "octocat" {
+		t.Errorf("summary = title %q url %q author %q", summary.Title(), summary.URL(), summary.Author())
 	}
-	if !page.Items[1].Draft() {
-		t.Error("draft pull request 8 is not reported as a draft")
+	if summary.Draft() || !page.Items[1].Draft() {
+		t.Errorf("draft flags = %v %v, want false then true", summary.Draft(), page.Items[1].Draft())
+	}
+	if summary.Head().String() != "feat/widgets" || summary.Base().String() != "main" {
+		t.Errorf("branches = %q into %q", summary.Head(), summary.Base())
+	}
+	if !summary.UpdatedAt().Equal(time.Date(2026, 12, 20, 10, 30, 0, 0, time.UTC)) {
+		t.Errorf("updatedAt = %v", summary.UpdatedAt())
+	}
+	if got := summary.Labels(); !slices.Equal(got, []string{"enhancement"}) {
+		t.Errorf("labels = %v, want [enhancement]", got)
+	}
+	if got := summary.Assignees(); len(got) != 1 || got[0].Login != "alice" || got[0].ID != 42 || got[0].Bot {
+		t.Errorf("assignees = %+v, want alice (42) as a user", got)
 	}
 }
 
 func TestOpenPullRequestsFollowsEveryPage(t *testing.T) {
+	var cursors []any
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /repos/acme/widgets/pulls", func(w http.ResponseWriter, r *http.Request) {
-		if got := r.URL.Query().Get("per_page"); got != "2" {
-			t.Errorf("per_page = %q, want 2", got)
+	mux.HandleFunc("POST /graphql", func(w http.ResponseWriter, r *http.Request) {
+		var sent sentGraphQL
+		if err := json.NewDecoder(r.Body).Decode(&sent); err != nil {
+			t.Fatal(err)
 		}
-		switch r.URL.Query().Get("page") {
-		case "1":
-			w.Header().Set(headerLink, `<https://api.github.com/repos/acme/widgets/pulls?page=2>; rel="next"`)
-			writeJSON(t, w, http.StatusOK, []any{
-				openPullPayload(1, "one", "a", false),
-				openPullPayload(2, "two", "b", false),
-			})
-		case "2":
-			writeJSON(t, w, http.StatusOK, []any{openPullPayload(3, "three", "c", false)})
-		default:
-			t.Errorf("unexpected page %q", r.URL.Query().Get("page"))
+		cursors = append(cursors, sent.Variables["after"])
+		if sent.Variables["after"] == nil {
+			graphQLData(t, w, openPullsData(t, true, "c1", openPullNode(1, "one", "a"), openPullNode(2, "two", "b")))
+			return
 		}
+		graphQLData(t, w, openPullsData(t, false, "", openPullNode(3, "three", "c")))
 	})
 	f, _ := newTestForge(t, mux)
 	repo := testRepo(t)
@@ -92,8 +145,8 @@ func TestOpenPullRequestsFollowsEveryPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := openPullNumbers(first.Items); !slices.Equal(got, []int{1, 2}) || first.Next != "2" {
-		t.Fatalf("first page = %v next %q, want [1 2] next 2", got, first.Next)
+	if got := openPullNumbers(first.Items); !slices.Equal(got, []int{1, 2}) || first.Next != "c1" {
+		t.Fatalf("first page = %v next %q, want [1 2] next c1", got, first.Next)
 	}
 	second, err := f.OpenPullRequests(t.Context(), repo, contracts.PageRequest{Cursor: first.Next, Limit: 2})
 	if err != nil {
@@ -102,14 +155,13 @@ func TestOpenPullRequestsFollowsEveryPage(t *testing.T) {
 	if got := openPullNumbers(second.Items); !slices.Equal(got, []int{3}) || second.Next != "" {
 		t.Errorf("last page = %v next %q, want [3] and no next", got, second.Next)
 	}
+	if len(cursors) != 2 || cursors[1] != "c1" {
+		t.Errorf("cursors sent = %v, want nil then c1", cursors)
+	}
 }
 
 func TestOpenPullRequestsOfAnEmptyRepositoryIsAnEmptyPage(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /repos/acme/widgets/pulls", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, []any{})
-	})
-	f, _ := newTestForge(t, mux)
+	f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "")))
 	page, err := f.OpenPullRequests(t.Context(), testRepo(t), contracts.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
@@ -120,27 +172,65 @@ func TestOpenPullRequestsOfAnEmptyRepositoryIsAnEmptyPage(t *testing.T) {
 }
 
 func TestOpenPullRequestsAsksOnlyForOpenPullRequests(t *testing.T) {
-	var states atomic.Int32
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /repos/acme/widgets/pulls", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("state") == "open" {
-			states.Add(1)
-		}
-		writeJSON(t, w, http.StatusOK, []any{openPullPayload(4, "open one", "d", false)})
-	})
-	f, _ := newTestForge(t, mux)
+	var seen sentGraphQL
+	f, _ := newTestForge(t, graphQLHandler(t, &seen, openPullsData(t, false, "", openPullNode(4, "open one", "d"))))
 	page, err := f.OpenPullRequests(t.Context(), testRepo(t), contracts.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if states.Load() != 1 || len(page.Items) != 1 {
-		t.Errorf("open requests = %d, items = %d, want one request for open pull requests", states.Load(), len(page.Items))
+	if !strings.Contains(seen.Query, "states: OPEN") || len(page.Items) != 1 {
+		t.Errorf("query open filter missing or items = %d, want the open filter and one item", len(page.Items))
+	}
+}
+
+func TestOpenPullRequestsReadsTheChecksOfTheLastCommit(t *testing.T) {
+	failedRun := map[string]any{"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "FAILURE"}
+	passedRun := map[string]any{"__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS"}
+	pendingStatus := map[string]any{"__typename": "StatusContext", "context": "ci/deploy", "state": "PENDING"}
+	runningRun := map[string]any{"__typename": "CheckRun", "name": "test", "status": "IN_PROGRESS", "conclusion": ""}
+	tests := []struct {
+		name string
+		node map[string]any
+		want contracts.ChecksState
+	}{
+		{name: "no rollup", node: openPullNode(1, "t", "a"), want: contracts.ChecksNone},
+		{name: "a passed run", node: openPullNodeWithRollup(1, "t", "a", checkRollup(false, passedRun)), want: contracts.ChecksPassed},
+		{name: "a failed run", node: openPullNodeWithRollup(1, "t", "a", checkRollup(false, passedRun, failedRun)), want: contracts.ChecksFailed},
+		{name: "a pending status", node: openPullNodeWithRollup(1, "t", "a", checkRollup(false, passedRun, pendingStatus)), want: contracts.ChecksPending},
+		{name: "a run in progress", node: openPullNodeWithRollup(1, "t", "a", checkRollup(false, runningRun)), want: contracts.ChecksPending},
+		{name: "a context type the forge does not know", node: openPullNodeWithRollup(1, "t", "a", checkRollup(false, map[string]any{"__typename": "Mystery"})), want: contracts.ChecksUnknown},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "", test.node)))
+			page, err := f.OpenPullRequests(t.Context(), testRepo(t), contracts.PageRequest{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := page.Items[0].Checks(); got != test.want {
+				t.Errorf("checks = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestOpenPullRequestsOfAHeadWithMoreContextsThanOnePageIsUnknown(t *testing.T) {
+	node := openPullNodeWithRollup(1, "t", "a", checkRollup(true, map[string]any{
+		"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS",
+	}))
+	f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "", node)))
+	page, err := f.OpenPullRequests(t.Context(), testRepo(t), contracts.PageRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := page.Items[0].Checks(); got != contracts.ChecksUnknown {
+		t.Errorf("checks = %v, want ChecksUnknown when a later context could fail", got)
 	}
 }
 
 func TestOpenPullRequestsMapsNotFound(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /repos/acme/widgets/pulls", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST /graphql", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(t, w, http.StatusNotFound, map[string]string{"message": "Not Found"})
 	})
 	f, _ := newTestForge(t, mux)
@@ -149,9 +239,16 @@ func TestOpenPullRequestsMapsNotFound(t *testing.T) {
 	}
 }
 
+func TestOpenPullRequestsMapsAMissingRepository(t *testing.T) {
+	f, _ := newTestForge(t, graphQLHandler(t, nil, json.RawMessage(`{"repository":null}`)))
+	if _, err := f.OpenPullRequests(t.Context(), testRepo(t), contracts.PageRequest{}); !errors.Is(err, contracts.ErrForgeNotFound) {
+		t.Fatalf("err = %v, want ErrForgeNotFound", err)
+	}
+}
+
 func TestOpenPullRequestsMapsThrottledForbidden(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /repos/acme/widgets/pulls", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST /graphql", func(w http.ResponseWriter, _ *http.Request) {
 		header := rateHeader(0, testNow().Add(time.Hour))
 		for key, value := range header {
 			w.Header()[key] = value
@@ -167,7 +264,7 @@ func TestOpenPullRequestsMapsThrottledForbidden(t *testing.T) {
 
 func TestOpenPullRequestsMapsForbiddenWithoutThrottle(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /repos/acme/widgets/pulls", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST /graphql", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(t, w, http.StatusForbidden, map[string]string{"message": "Resource not accessible by integration"})
 	})
 	f, _ := newTestForge(t, mux)
@@ -201,23 +298,8 @@ func TestOpenPullRequestsRefusesAnInvalidPageLimit(t *testing.T) {
 	}
 }
 
-func TestOpenPullRequestsRefusesACursorThatIsNotAPage(t *testing.T) {
-	var calls atomic.Int32
-	f, _ := newTestForge(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
-	if _, err := f.OpenPullRequests(t.Context(), testRepo(t), contracts.PageRequest{Cursor: "next"}); !errors.Is(err, errInvalidCursor) {
-		t.Fatalf("err = %v, want errInvalidCursor", err)
-	}
-	if calls.Load() != 0 {
-		t.Error("a request was sent for a malformed cursor")
-	}
-}
-
 func TestOpenPullRequestsRefusesAnEmptyHeadBranch(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /repos/acme/widgets/pulls", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(t, w, http.StatusOK, []any{openPullPayload(9, "bad head", "", false)})
-	})
-	f, _ := newTestForge(t, mux)
+	f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "", openPullNode(9, "bad head", ""))))
 	if _, err := f.OpenPullRequests(t.Context(), testRepo(t), contracts.PageRequest{}); !errors.Is(err, contracts.ErrInvalidRef) {
 		t.Fatalf("err = %v, want ErrInvalidRef for an empty head branch", err)
 	}
@@ -227,4 +309,20 @@ func TestOpenPullRequestsPassesTheContractConformance(t *testing.T) {
 	mux := http.NewServeMux()
 	f, _ := newTestForge(t, mux)
 	forgetest.CheckPullRequestListerRefusesInvalidInput(t, f, testRepo(t))
+}
+
+func TestOpenPullRequestsWithAnUnknownCheckKeepsTheOtherPulls(t *testing.T) {
+	unknown := openPullNodeWithRollup(1, "unknown", "a", checkRollup(false, map[string]any{"__typename": "Mystery"}))
+	known := openPullNodeWithRollup(2, "known", "b", checkRollup(false, map[string]any{"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"}))
+	f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "", unknown, known)))
+	page, err := f.OpenPullRequests(t.Context(), testRepo(t), contracts.PageRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := openPullNumbers(page.Items); !slices.Equal(got, []int{1, 2}) {
+		t.Fatalf("items = %v, want both pull requests", got)
+	}
+	if page.Items[0].Checks() != contracts.ChecksUnknown || page.Items[1].Checks() != contracts.ChecksPassed {
+		t.Errorf("checks = %v %v, want unknown then passed", page.Items[0].Checks(), page.Items[1].Checks())
+	}
 }
