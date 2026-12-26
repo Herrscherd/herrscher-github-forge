@@ -36,6 +36,7 @@ type issueWire struct {
 	AuthorAssociation string      `json:"author_association"`
 	User              actorWire   `json:"user"`
 	Labels            []labelWire `json:"labels"`
+	Assignees         []actorWire `json:"assignees"`
 	CreatedAt         time.Time   `json:"created_at"`
 	UpdatedAt         time.Time   `json:"updated_at"`
 	PullRequest       *struct{}   `json:"pull_request"`
@@ -61,11 +62,20 @@ func (i issueWire) toIssue(repo contracts.ForgeRepoRef) (contracts.Issue, error)
 		URL:           i.HTMLURL,
 		Author:        i.User.forgeActor(i.AuthorAssociation),
 		Labels:        labels,
+		Assignees:     assigneesOf(i.Assignees),
 		State:         state,
 		CreatedAt:     i.CreatedAt,
 		UpdatedAt:     i.UpdatedAt,
 		IsPullRequest: i.PullRequest != nil,
 	}, nil
+}
+
+func assigneesOf(wires []actorWire) []contracts.ForgeActor {
+	actors := make([]contracts.ForgeActor, 0, len(wires))
+	for _, wire := range wires {
+		actors = append(actors, wire.forgeActor(""))
+	}
+	return actors
 }
 
 func issueStateOf(text string) (contracts.IssueState, error) {

@@ -190,28 +190,21 @@ func TestOpenPullRequestsReadsTheChecksOfTheLastCommit(t *testing.T) {
 	pendingStatus := map[string]any{"__typename": "StatusContext", "context": "ci/deploy", "state": "PENDING"}
 	runningRun := map[string]any{"__typename": "CheckRun", "name": "test", "status": "IN_PROGRESS", "conclusion": ""}
 	tests := []struct {
-		name     string
-		node     map[string]any
-		want     contracts.ChecksState
-		wantFail bool
+		name string
+		node map[string]any
+		want contracts.ChecksState
 	}{
 		{name: "no rollup", node: openPullNode(1, "t", "a"), want: contracts.ChecksNone},
 		{name: "a passed run", node: withHeadRollup(openPullNode(1, "t", "a"), passedRun), want: contracts.ChecksPassed},
 		{name: "a failed run", node: withHeadRollup(openPullNode(1, "t", "a"), passedRun, failedRun), want: contracts.ChecksFailed},
 		{name: "a pending status", node: withHeadRollup(openPullNode(1, "t", "a"), passedRun, pendingStatus), want: contracts.ChecksPending},
 		{name: "a run in progress", node: withHeadRollup(openPullNode(1, "t", "a"), runningRun), want: contracts.ChecksPending},
-		{name: "a context type the forge does not know", node: withHeadRollup(openPullNode(1, "t", "a"), map[string]any{"__typename": "Mystery"}), wantFail: true},
+		{name: "a context type the forge does not know", node: withHeadRollup(openPullNode(1, "t", "a"), map[string]any{"__typename": "Mystery"}), want: contracts.ChecksUnknown},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "", test.node)))
 			page, err := f.OpenPullRequests(t.Context(), testRepo(t), contracts.PageRequest{})
-			if test.wantFail {
-				if err == nil {
-					t.Fatal("err = nil, want a refusal of the unknown context")
-				}
-				return
-			}
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -320,4 +313,20 @@ func TestOpenPullRequestsPassesTheContractConformance(t *testing.T) {
 	mux := http.NewServeMux()
 	f, _ := newTestForge(t, mux)
 	forgetest.CheckPullRequestListerRefusesInvalidInput(t, f, testRepo(t))
+}
+
+func TestOpenPullRequestsWithAnUnknownCheckKeepsTheOtherPulls(t *testing.T) {
+	unknown := withHeadRollup(openPullNode(1, "unknown", "a"), map[string]any{"__typename": "Mystery"})
+	known := withHeadRollup(openPullNode(2, "known", "b"), map[string]any{"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"})
+	f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "", unknown, known)))
+	page, err := f.OpenPullRequests(t.Context(), testRepo(t), contracts.PageRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := openPullNumbers(page.Items); !slices.Equal(got, []int{1, 2}) {
+		t.Fatalf("items = %v, want both pull requests", got)
+	}
+	if page.Items[0].Checks() != contracts.ChecksUnknown || page.Items[1].Checks() != contracts.ChecksPassed {
+		t.Errorf("checks = %v %v, want unknown then passed", page.Items[0].Checks(), page.Items[1].Checks())
+	}
 }

@@ -155,10 +155,6 @@ func (n openPullNodeWire) toSummary(repo contracts.ForgeRepoRef) (contracts.Pull
 	if err != nil {
 		return contracts.PullRequestSummary{}, fmt.Errorf("pull request %d base: %w", n.Number, err)
 	}
-	checks, err := n.checkState(repo)
-	if err != nil {
-		return contracts.PullRequestSummary{}, fmt.Errorf("pull request %d checks: %w", n.Number, err)
-	}
 	return contracts.NewPullRequestSummary(contracts.PullRequestFields{
 		Ref:       ref,
 		Title:     n.Title,
@@ -170,7 +166,7 @@ func (n openPullNodeWire) toSummary(repo contracts.ForgeRepoRef) (contracts.Pull
 		UpdatedAt: n.UpdatedAt,
 		Labels:    n.labelNames(),
 		Assignees: n.assigneeActors(),
-		Checks:    checks,
+		Checks:    n.checkState(repo),
 	})
 }
 
@@ -197,31 +193,31 @@ func (n openPullNodeWire) assigneeActors() []contracts.ForgeActor {
 	return actors
 }
 
-func (n openPullNodeWire) checkState(repo contracts.ForgeRepoRef) (contracts.ChecksState, error) {
+func (n openPullNodeWire) checkState(repo contracts.ForgeRepoRef) contracts.ChecksState {
 	if len(n.Commits.Nodes) == 0 {
-		return contracts.ChecksUnknown, nil
+		return contracts.ChecksUnknown
 	}
 	head := n.Commits.Nodes[len(n.Commits.Nodes)-1].Commit
 	if head.StatusCheckRollup == nil {
-		return contracts.ChecksNone, nil
+		return contracts.ChecksNone
 	}
 	if head.StatusCheckRollup.Contexts.PageInfo.HasNextPage {
-		return contracts.ChecksUnknown, nil
+		return contracts.ChecksUnknown
 	}
 	commit, err := contracts.ParseCommitSHA(head.OID)
 	if err != nil {
-		return contracts.ChecksUnknown, err
+		return contracts.ChecksUnknown
 	}
 	contexts := head.StatusCheckRollup.Contexts.Nodes
 	checks := make([]contracts.Check, 0, len(contexts))
 	for _, node := range contexts {
 		check, err := node.toCheck(repo, commit)
 		if err != nil {
-			return contracts.ChecksUnknown, err
+			return contracts.ChecksUnknown
 		}
 		checks = append(checks, check)
 	}
-	return contracts.SummarizeChecks(checks), nil
+	return contracts.SummarizeChecks(checks)
 }
 
 func (c rollupContextWire) toCheck(repo contracts.ForgeRepoRef, commit contracts.CommitSHA) (contracts.Check, error) {

@@ -21,6 +21,7 @@ func issuePayload(number int, state string) map[string]any {
 		"author_association": "CONTRIBUTOR",
 		"user":               map[string]any{"login": "octocat", "id": 1, "type": "User"},
 		"labels":             []map[string]string{{"name": "bug"}, {"name": "ui"}},
+		"assignees":          []map[string]any{{"login": "alice", "id": 42, "type": "User"}},
 	}
 }
 
@@ -42,6 +43,9 @@ func TestIssueMapsFields(t *testing.T) {
 	}
 	if got.Author.Login != "octocat" || got.Author.Association != contracts.AssociationContributor {
 		t.Errorf("author = %+v", got.Author)
+	}
+	if len(got.Assignees) != 1 || got.Assignees[0].Login != "alice" || got.Assignees[0].ID != 42 {
+		t.Errorf("assignees = %+v, want alice", got.Assignees)
 	}
 }
 
