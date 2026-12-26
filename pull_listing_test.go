@@ -179,8 +179,11 @@ func TestPullRequestsAsksOnlyForOpenPullRequestsByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := seen.Variables["states"]; !slices.Equal(stringsOf(got), []string{"OPEN"}) || seen.Variables["withChecks"] != true {
+	if got := seen.Variables["states"]; !slices.Equal(stringsOf(t, got), []string{"OPEN"}) || seen.Variables["withChecks"] != true {
 		t.Errorf("variables states = %v withChecks = %v, want [OPEN] and checks read", got, seen.Variables["withChecks"])
+	}
+	if !strings.Contains(seen.Query, "orderBy: {field: UPDATED_AT, direction: DESC}") {
+		t.Error("the listing does not ask for the most recently updated first")
 	}
 	if !strings.Contains(seen.Query, "$states") || len(page.Items) != 1 {
 		t.Errorf("query does not take the states variable or items = %d, want one item", len(page.Items))
@@ -204,7 +207,7 @@ func TestPullRequestsSendsEveryRequestedStateInOneCall(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Errorf("requests = %d, want one call for the whole page", calls.Load())
 	}
-	if got := stringsOf(seen.Variables["states"]); !slices.Equal(got, []string{"MERGED", "CLOSED", "OPEN"}) {
+	if got := stringsOf(t, seen.Variables["states"]); !slices.Equal(got, []string{"MERGED", "CLOSED", "OPEN"}) {
 		t.Errorf("states = %v, want MERGED, CLOSED, OPEN", got)
 	}
 	if seen.Variables["withChecks"] != false {
@@ -271,11 +274,18 @@ func pullNodeInState(number int, state string) map[string]any {
 	return node
 }
 
-func stringsOf(value any) []string {
-	items, _ := value.([]any)
+func stringsOf(t *testing.T, value any) []string {
+	t.Helper()
+	items, ok := value.([]any)
+	if !ok {
+		t.Fatalf("value is a %T, want a list", value)
+	}
 	names := make([]string, 0, len(items))
 	for index := range items {
-		name, _ := items[index].(string)
+		name, ok := items[index].(string)
+		if !ok {
+			t.Fatalf("item %d is a %T, want a string", index, items[index])
+		}
 		names = append(names, name)
 	}
 	return names
