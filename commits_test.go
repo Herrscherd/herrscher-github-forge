@@ -423,7 +423,7 @@ func TestPullRequestCommitsPropagatesANotFoundPullRequest(t *testing.T) {
 	f, _ := newTestForge(t, mux)
 	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{})
 	if !errors.Is(err, forge.ErrNotFound) {
-		t.Errorf("error = %v, want ErrForgeNotFound", err)
+		t.Errorf("error = %v, want forge.ErrNotFound", err)
 	}
 }
 

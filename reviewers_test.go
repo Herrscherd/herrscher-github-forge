@@ -296,7 +296,7 @@ func TestPullRequestReviewersPropagatesAForbiddenReviewsListing(t *testing.T) {
 	f, _ := newTestForge(t, mux)
 	reviewers, err := f.PullRequestReviewers(t.Context(), mustPullRef(t, testRepo(t)))
 	if !errors.Is(err, forge.ErrForbidden) {
-		t.Errorf("error = %v, want ErrForgeForbidden: a reviewer list is not degraded to empty", err)
+		t.Errorf("error = %v, want forge.ErrForbidden: a reviewer list is not degraded to empty", err)
 	}
 	if reviewers != nil {
 		t.Errorf("reviewers = %v, want none with an error", reviewerStates(reviewers))
@@ -332,7 +332,7 @@ func TestPullRequestReviewersOfAMissingPullRequestIsNotFound(t *testing.T) {
 	f, _ := newTestForge(t, mux)
 	_, err := f.PullRequestReviewers(t.Context(), mustPullRef(t, testRepo(t)))
 	if !errors.Is(err, forge.ErrNotFound) {
-		t.Errorf("error = %v, want ErrForgeNotFound", err)
+		t.Errorf("error = %v, want forge.ErrNotFound", err)
 	}
 }
 

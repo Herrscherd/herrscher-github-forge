@@ -311,7 +311,7 @@ func TestPullRequestEventsRefusedAtOpen(t *testing.T) {
 				t.Fatal("PullRequestEvents returned a channel with the refusal")
 			}
 			if tc.refused && errors.Is(err, forge.ErrForbidden) {
-				t.Fatal("preview refusal also matches ErrForgeForbidden")
+				t.Fatal("preview refusal also matches forge.ErrForbidden")
 			}
 		})
 	}

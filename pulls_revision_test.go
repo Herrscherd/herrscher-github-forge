@@ -36,7 +36,7 @@ func TestPullRequestNotModifiedWhenNothingChanged(t *testing.T) {
 	fake.resetCalls()
 	_, err := readPullSince(t, fake, revision)
 	if !errors.Is(err, forge.ErrNotModified) {
-		t.Fatalf("err = %v, want ErrForgeNotModified", err)
+		t.Fatalf("err = %v, want forge.ErrNotModified", err)
 	}
 	if got := fake.unconditionalCalls(); got != 0 {
 		t.Errorf("unconditional requests = %d, want 0", got)
@@ -258,7 +258,7 @@ func TestPullRequestNotModifiedWhenSinglePageListsUnchanged(t *testing.T) {
 	revision := readFirstRevision(t, fake)
 	fake.resetCalls()
 	if _, err := readPullSince(t, fake, revision); !errors.Is(err, forge.ErrNotModified) {
-		t.Fatalf("err = %v, want ErrForgeNotModified for single-page listings", err)
+		t.Fatalf("err = %v, want forge.ErrNotModified for single-page listings", err)
 	}
 }
 
@@ -386,7 +386,7 @@ func TestPullRequestReadsFullyWhenRevisionHasNoHead(t *testing.T) {
 	f, conditional := newCountingForge(t, fake)
 	_, err := f.PullRequest(t.Context(), mustPullRef(t, testRepo(t)), forge.Revision(headless))
 	if errors.Is(err, forge.ErrNotModified) {
-		t.Fatal("err = ErrForgeNotModified, want a full read: a revision without a head cannot prove the checks unchanged")
+		t.Fatal("err = forge.ErrNotModified, want a full read: a revision without a head cannot prove the checks unchanged")
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -410,7 +410,7 @@ func TestPullRequestAtRestCostsFourNotModifiedProbesAndNoQuota(t *testing.T) {
 	fake.resetCalls()
 	_, err = f.PullRequest(t.Context(), ref, first.Revision)
 	if !errors.Is(err, forge.ErrNotModified) {
-		t.Fatalf("err = %v, want ErrForgeNotModified for a single-page listing that answers 304 without Link", err)
+		t.Fatalf("err = %v, want forge.ErrNotModified for a single-page listing that answers 304 without Link", err)
 	}
 	calls := fake.snapshot()
 	if len(calls) != 4 {
@@ -456,7 +456,7 @@ func TestPullRequestReadsInFullWhenFirstPageIsFullAtAnotherPageSize(t *testing.T
 	conditional.Store(0)
 	_, err = f.PullRequest(t.Context(), ref, first.Revision)
 	if errors.Is(err, forge.ErrNotModified) {
-		t.Fatal("err = ErrForgeNotModified: a first page of 2 items is full at page size 2, so the 304 proves nothing")
+		t.Fatal("err = forge.ErrNotModified: a first page of 2 items is full at page size 2, so the 304 proves nothing")
 	}
 	if err != nil {
 		t.Fatal(err)

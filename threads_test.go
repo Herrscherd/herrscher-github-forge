@@ -215,7 +215,7 @@ func TestReviewThreadsRefusesBadLimit(t *testing.T) {
 func TestReviewThreadsMissingPullRequestIsNotFound(t *testing.T) {
 	f, _ := newTestForge(t, graphQLHandler(t, nil, json.RawMessage(`{"repository":{"pullRequest":null}}`)))
 	if _, err := f.ReviewThreads(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{}); !errors.Is(err, forge.ErrNotFound) {
-		t.Fatalf("err = %v, want ErrForgeNotFound", err)
+		t.Fatalf("err = %v, want forge.ErrNotFound", err)
 	}
 }
 
@@ -251,7 +251,7 @@ func TestReplyToThreadMapsNotFoundError(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := f.ReplyToThread(t.Context(), thread, "x"); !errors.Is(err, forge.ErrNotFound) {
-		t.Fatalf("err = %v, want ErrForgeNotFound", err)
+		t.Fatalf("err = %v, want forge.ErrNotFound", err)
 	}
 }
 

@@ -186,7 +186,7 @@ func TestIssuesSinceAnswersNotModifiedForTheSameRead(t *testing.T) {
 	}
 	_, err = f.IssuesSince(t.Context(), repo, query, forge.PageRequest{}, first.Revision)
 	if !errors.Is(err, forge.ErrNotModified) {
-		t.Fatalf("err = %v, want ErrForgeNotModified", err)
+		t.Fatalf("err = %v, want forge.ErrNotModified", err)
 	}
 	if conditional.Load() != 1 {
 		t.Errorf("conditional requests = %d, want 1", conditional.Load())

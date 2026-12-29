@@ -344,14 +344,14 @@ func TestPullRequestsMapsNotFound(t *testing.T) {
 	})
 	f, _ := newTestForge(t, mux)
 	if _, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{}); !errors.Is(err, forge.ErrNotFound) {
-		t.Fatalf("err = %v, want ErrForgeNotFound", err)
+		t.Fatalf("err = %v, want forge.ErrNotFound", err)
 	}
 }
 
 func TestPullRequestsMapsAMissingRepository(t *testing.T) {
 	f, _ := newTestForge(t, graphQLHandler(t, nil, json.RawMessage(`{"repository":null}`)))
 	if _, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{}); !errors.Is(err, forge.ErrNotFound) {
-		t.Fatalf("err = %v, want ErrForgeNotFound", err)
+		t.Fatalf("err = %v, want forge.ErrNotFound", err)
 	}
 }
 
@@ -367,7 +367,7 @@ func TestPullRequestsMapsThrottledForbidden(t *testing.T) {
 	f, _ := newTestForge(t, mux)
 	var limited *forge.RateLimitedError
 	if _, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{}); !errors.As(err, &limited) {
-		t.Fatalf("err = %v, want ForgeRateLimitedError", err)
+		t.Fatalf("err = %v, want forge.RateLimitedError", err)
 	}
 }
 
@@ -378,7 +378,7 @@ func TestPullRequestsMapsForbiddenWithoutThrottle(t *testing.T) {
 	})
 	f, _ := newTestForge(t, mux)
 	if _, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{}); !errors.Is(err, forge.ErrForbidden) {
-		t.Fatalf("err = %v, want ErrForgeForbidden", err)
+		t.Fatalf("err = %v, want forge.ErrForbidden", err)
 	}
 }
 
@@ -387,7 +387,7 @@ func TestPullRequestsRefusesAForeignHostWithoutSending(t *testing.T) {
 	f, _ := newTestForge(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
 	foreign := mustRepo(t, "gitlab.example.com/acme/widgets")
 	if _, err := f.PullRequests(t.Context(), foreign, forge.PullRequestQuery{}, forge.PageRequest{}); !errors.Is(err, forge.ErrWrongHost) {
-		t.Fatalf("err = %v, want ErrForgeWrongHost", err)
+		t.Fatalf("err = %v, want forge.ErrWrongHost", err)
 	}
 	if calls.Load() != 0 {
 		t.Error("a request was sent for a foreign host")

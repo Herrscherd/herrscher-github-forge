@@ -185,7 +185,7 @@ func TestChecksForbiddenOnEitherListingIsReturned(t *testing.T) {
 		f := newFakeForge(t, fake)
 		page, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{})
 		if !errors.Is(err, forge.ErrForbidden) {
-			t.Errorf("endpoint %d refused: err = %v, want ErrForgeForbidden", kind, err)
+			t.Errorf("endpoint %d refused: err = %v, want forge.ErrForbidden", kind, err)
 		}
 		if len(page.Items) != 0 {
 			t.Errorf("endpoint %d refused: %d checks returned with the error", kind, len(page.Items))
@@ -226,7 +226,7 @@ func TestChecksMissingCommitIsNotFound(t *testing.T) {
 	fake.fail[endpointCheckRuns] = 404
 	f := newFakeForge(t, fake)
 	if _, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{}); !errors.Is(err, forge.ErrNotFound) {
-		t.Fatalf("err = %v, want ErrForgeNotFound", err)
+		t.Fatalf("err = %v, want forge.ErrNotFound", err)
 	}
 }
 

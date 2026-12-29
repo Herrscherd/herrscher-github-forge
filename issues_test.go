@@ -63,7 +63,7 @@ func TestIssueUnknownStateIsAnError(t *testing.T) {
 func TestIssueNotFound(t *testing.T) {
 	f, _ := newTestForge(t, http.NewServeMux())
 	if _, err := f.Issue(t.Context(), mustIssueRef(t, testRepo(t), 3)); !errors.Is(err, forge.ErrNotFound) {
-		t.Fatalf("err = %v, want ErrForgeNotFound", err)
+		t.Fatalf("err = %v, want forge.ErrNotFound", err)
 	}
 }
 
@@ -154,7 +154,7 @@ func TestIssueRefusesPullRequestNumber(t *testing.T) {
 		t.Fatalf("err = %v, want ErrNamesPullRequest", err)
 	}
 	if !errors.Is(err, forge.ErrNotFound) {
-		t.Errorf("err = %v, want it to match ErrForgeNotFound too", err)
+		t.Errorf("err = %v, want it to match forge.ErrNotFound too", err)
 	}
 }
 

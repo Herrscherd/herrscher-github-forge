@@ -178,7 +178,7 @@ func TestReviewVerbsRefuseForeignHost(t *testing.T) {
 	}
 	for name, call := range calls {
 		if err := call(); !errors.Is(err, forge.ErrWrongHost) {
-			t.Errorf("%s: err = %v, want ErrForgeWrongHost", name, err)
+			t.Errorf("%s: err = %v, want forge.ErrWrongHost", name, err)
 		}
 	}
 }
@@ -372,7 +372,7 @@ func TestMergeAtHeadMethodRefusedReadsStateBack(t *testing.T) {
 	err := f.MergeAtHead(t.Context(), mustMerge(t, testRepo(t)))
 	refused, ok := errors.AsType[*forge.MergeRefusedError](err)
 	if !ok {
-		t.Fatalf("err = %v, want ForgeMergeRefusedError", err)
+		t.Fatalf("err = %v, want forge.MergeRefusedError", err)
 	}
 	if refused.State != forge.MergeStateBlocked {
 		t.Errorf("refused state = %v, want blocked", refused.State)
@@ -389,10 +389,10 @@ func TestMergeAtHeadMethodRefusedWithoutStateIsWriteRefused(t *testing.T) {
 	f := newFakeForge(t, fake)
 	err := f.MergeAtHead(t.Context(), mustMerge(t, testRepo(t)))
 	if !errors.Is(err, forge.ErrWriteRefused) {
-		t.Fatalf("err = %v, want ErrForgeWriteRefused", err)
+		t.Fatalf("err = %v, want forge.ErrWriteRefused", err)
 	}
 	if _, ok := errors.AsType[*forge.MergeRefusedError](err); ok {
-		t.Errorf("err = %v, want no ForgeMergeRefusedError without a merge state", err)
+		t.Errorf("err = %v, want no forge.MergeRefusedError without a merge state", err)
 	}
 	assertNoToken(t, err)
 }
@@ -437,7 +437,7 @@ func TestWritesMapForbiddenToAccessErrorWithoutToken(t *testing.T) {
 		f, _ := newWriteForge(t, verb, pullWithNodeID(), http.StatusForbidden, map[string]string{"message": "Resource not accessible by integration"})
 		err := verb.call(t.Context(), f, testRepo(t), mustCommit(t))
 		if !errors.Is(err, forge.ErrForbidden) {
-			t.Errorf("%s: err = %v, want ErrForgeForbidden", verb.name, err)
+			t.Errorf("%s: err = %v, want forge.ErrForbidden", verb.name, err)
 		}
 		assertNoToken(t, err)
 	}
@@ -453,7 +453,7 @@ func TestWritesMapRejectedToErrForgeWriteRefusedWhateverTheBody(t *testing.T) {
 			f, _ := newWriteForge(t, verb, pullWithNodeID(), http.StatusUnprocessableEntity, answer)
 			err := verb.call(t.Context(), f, testRepo(t), mustCommit(t))
 			if !errors.Is(err, forge.ErrWriteRefused) {
-				t.Errorf("%s answering %s: err = %v, want ErrForgeWriteRefused", verb.name, body, err)
+				t.Errorf("%s answering %s: err = %v, want forge.ErrWriteRefused", verb.name, body, err)
 			}
 			if errors.Is(err, forge.ErrHeadMoved) {
 				t.Errorf("%s answering %s: a 422 became ErrHeadMoved", verb.name, body)
