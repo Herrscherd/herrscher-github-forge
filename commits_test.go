@@ -91,7 +91,7 @@ func (c *compareRecorder) lastSpec() string {
 	return c.specs[len(c.specs)-1]
 }
 
-func commitsForge(t *testing.T, recorder *compareRecorder) *account {
+func commitsForge(t *testing.T, recorder *compareRecorder) *githubForge {
 	t.Helper()
 	f, _ := newTestForge(t, recorder.handler())
 	return f

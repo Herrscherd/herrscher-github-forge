@@ -130,7 +130,7 @@ func toComments(nodes []commentNodeWire) []forge.ReviewComment {
 	return comments
 }
 
-func (f *account) allComments(ctx context.Context, threadID string, first threadCommentsWire) ([]commentNodeWire, bool, error) {
+func (f *githubForge) allComments(ctx context.Context, threadID string, first threadCommentsWire) ([]commentNodeWire, bool, error) {
 	nodes := slices.Clone(first.Nodes)
 	page := first.PageInfo
 	for pages := 1; page.HasNextPage; pages++ {
@@ -154,7 +154,7 @@ func (f *account) allComments(ctx context.Context, threadID string, first thread
 	return nodes, true, nil
 }
 
-func (f *account) threadOf(ctx context.Context, node threadNodeWire) (forge.ReviewThread, bool, error) {
+func (f *githubForge) threadOf(ctx context.Context, node threadNodeWire) (forge.ReviewThread, bool, error) {
 	nodes, found, err := f.allComments(ctx, node.ID, node.Comments)
 	if err != nil || !found {
 		return forge.ReviewThread{}, false, err
@@ -168,7 +168,7 @@ func (f *account) threadOf(ctx context.Context, node threadNodeWire) (forge.Revi
 	}, true, nil
 }
 
-func (f *account) ReviewThreads(ctx context.Context, ref forge.PullRequestRef, page forge.PageRequest) (forge.Page[forge.ReviewThread], error) {
+func (f *githubForge) ReviewThreads(ctx context.Context, ref forge.PullRequestRef, page forge.PageRequest) (forge.Page[forge.ReviewThread], error) {
 	if err := f.checkRepo(ref.Repo()); err != nil {
 		return forge.Page[forge.ReviewThread]{}, err
 	}
@@ -204,7 +204,7 @@ func (f *account) ReviewThreads(ctx context.Context, ref forge.PullRequestRef, p
 	return forge.Page[forge.ReviewThread]{Items: items, Next: listing.PageInfo.cursor()}, nil
 }
 
-func (f *account) ReplyToThread(ctx context.Context, thread forge.ThreadRef, body string) error {
+func (f *githubForge) ReplyToThread(ctx context.Context, thread forge.ThreadRef, body string) error {
 	if err := f.checkRepo(thread.PullRequest().Repo()); err != nil {
 		return err
 	}
@@ -226,7 +226,7 @@ func (p pageInfoWire) cursor() forge.PageCursor {
 	return forge.PageCursor(p.EndCursor)
 }
 
-func (f *account) ResolveThread(ctx context.Context, thread forge.ThreadRef) error {
+func (f *githubForge) ResolveThread(ctx context.Context, thread forge.ThreadRef) error {
 	if err := f.checkRepo(thread.PullRequest().Repo()); err != nil {
 		return err
 	}

@@ -55,7 +55,7 @@ type requirementKey struct {
 	appID int64
 }
 
-func (f *account) RequiredChecks(ctx context.Context, repo forge.RepoRef, branch forge.BranchName) ([]forge.RequiredCheck, error) {
+func (f *githubForge) RequiredChecks(ctx context.Context, repo forge.RepoRef, branch forge.BranchName) ([]forge.RequiredCheck, error) {
 	if err := f.checkRepo(repo); err != nil {
 		return nil, err
 	}
@@ -73,13 +73,13 @@ func (f *account) RequiredChecks(ctx context.Context, repo forge.RepoRef, branch
 	return mergeRequirements(fromRules, fromProtection), nil
 }
 
-func (f *account) rulesListing(repo forge.RepoRef, branch forge.BranchName) func(int) *url.URL {
+func (f *githubForge) rulesListing(repo forge.RepoRef, branch forge.BranchName) func(int) *url.URL {
 	return func(number int) *url.URL {
 		return f.pagedRepoURL(repo, url.Values{}, number, branchElements(branch, "rules", "branches")...)
 	}
 }
 
-func (f *account) protectionRequirements(ctx context.Context, repo forge.RepoRef, branch forge.BranchName) ([]forge.RequiredCheck, error) {
+func (f *githubForge) protectionRequirements(ctx context.Context, repo forge.RepoRef, branch forge.BranchName) ([]forge.RequiredCheck, error) {
 	spec := request{method: http.MethodGet, target: f.repoURL(repo, nil, protectionElements(branch)...)}
 	var wire protectionWire
 	check := func(resp *http.Response) error {
@@ -100,7 +100,7 @@ func (f *account) protectionRequirements(ctx context.Context, repo forge.RepoRef
 	return requirementsOfProtection(wire)
 }
 
-func (f *account) protectionStatus(ctx context.Context, resp *http.Response) error {
+func (f *githubForge) protectionStatus(ctx context.Context, resp *http.Response) error {
 	if resp.StatusCode != http.StatusNotFound {
 		return f.statusError(ctx, resp, nil)
 	}
@@ -116,7 +116,7 @@ func notProtectedAnswer(body io.Reader) bool {
 	return decodeJSON(body, &answer) == nil && answer.Message == branchNotProtectedMessage
 }
 
-func (f *account) unprotectedRequirements(ctx context.Context, repo forge.RepoRef, branch forge.BranchName) ([]forge.RequiredCheck, error) {
+func (f *githubForge) unprotectedRequirements(ctx context.Context, repo forge.RepoRef, branch forge.BranchName) ([]forge.RequiredCheck, error) {
 	var wire branchProtectionWire
 	if err := f.getJSON(ctx, f.repoURL(repo, nil, branchElements(branch, "branches")...), &wire); err != nil {
 		return nil, err

@@ -101,7 +101,7 @@ func feedRoutes(subscribe, stream http.HandlerFunc) http.Handler {
 	return mux
 }
 
-func feedForge(tb testing.TB, subscribe, stream http.HandlerFunc) *account {
+func feedForge(tb testing.TB, subscribe, stream http.HandlerFunc) *githubForge {
 	tb.Helper()
 	f, _ := newTestForge(tb, feedRoutes(subscribe, stream))
 	return f
@@ -112,7 +112,7 @@ func feedRef(tb testing.TB) forge.PullRequestRef {
 	return mustPullRef(tb, testRepo(tb))
 }
 
-func openFeed(ctx context.Context, tb testing.TB, f *account) <-chan forge.PullRequestSignal {
+func openFeed(ctx context.Context, tb testing.TB, f *githubForge) <-chan forge.PullRequestSignal {
 	tb.Helper()
 	signals, err := f.PullRequestEvents(ctx, feedRef(tb))
 	if err != nil {
@@ -205,7 +205,7 @@ func (t *scriptedTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Header: header, Body: t.body, Request: req}, nil
 }
 
-func feedWithScript(tb testing.TB, body *scriptedBody) (*account, *scriptedTransport) {
+func feedWithScript(tb testing.TB, body *scriptedBody) (*githubForge, *scriptedTransport) {
 	tb.Helper()
 	f := feedForge(tb, subscribeCreated(tb, nil), streamScript(tb))
 	base := f.client.Transport
@@ -238,7 +238,7 @@ func (s *fakeSilence) Stop() bool {
 	return true
 }
 
-func silenceFrom(f *account) *fakeSilence {
+func silenceFrom(f *githubForge) *fakeSilence {
 	s := &fakeSilence{fire: make(chan time.Time, 1), resets: make(chan struct{}, 16)}
 	f.newSilenceTimer = func(time.Duration) silenceTimer { return s }
 	return s
@@ -465,12 +465,12 @@ func TestPullRequestEventsCancellationEndsAfterAtMostOneSignal(t *testing.T) {
 	assertNoLeak(t, f, baseline)
 }
 
-func goroutineBaseline(f *account) int {
+func goroutineBaseline(f *githubForge) int {
 	f.client.CloseIdleConnections()
 	return runtime.NumGoroutine()
 }
 
-func assertNoLeak(tb testing.TB, f *account, baseline int) {
+func assertNoLeak(tb testing.TB, f *githubForge, baseline int) {
 	tb.Helper()
 	deadline := time.Now().Add(testFeedWait)
 	for {
@@ -679,7 +679,7 @@ type fakeHeaderTimer struct {
 	fired   bool
 }
 
-func headerTimerFrom(f *account) *fakeHeaderTimer {
+func headerTimerFrom(f *githubForge) *fakeHeaderTimer {
 	timer := &fakeHeaderTimer{}
 	f.startHeaderTimer = func(_ time.Duration, expire func()) headerTimer {
 		timer.mu.Lock()

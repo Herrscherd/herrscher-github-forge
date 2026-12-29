@@ -27,7 +27,7 @@ type repoListWire struct {
 	DefaultBranch string   `json:"default_branch"`
 }
 
-func (f *account) Repositories(ctx context.Context, page forge.PageRequest) (forge.Page[forge.Repo], error) {
+func (f *githubForge) Repositories(ctx context.Context, page forge.PageRequest) (forge.Page[forge.Repo], error) {
 	limit, err := pageLimit(page)
 	if err != nil {
 		return forge.Page[forge.Repo]{}, err
@@ -65,7 +65,7 @@ func (f *account) Repositories(ctx context.Context, page forge.PageRequest) (for
 	return forge.Page[forge.Repo]{Items: items, Next: next}, nil
 }
 
-func (f *account) listedRepos(wires []repoListWire) ([]forge.Repo, error) {
+func (f *githubForge) listedRepos(wires []repoListWire) ([]forge.Repo, error) {
 	repos := make([]forge.Repo, 0, len(wires))
 	for _, wire := range wires {
 		repo, err := f.listedRepo(wire)
@@ -80,7 +80,7 @@ func (f *account) listedRepos(wires []repoListWire) ([]forge.Repo, error) {
 	return repos, nil
 }
 
-func (f *account) listedRepo(wire repoListWire) (forge.Repo, error) {
+func (f *githubForge) listedRepo(wire repoListWire) (forge.Repo, error) {
 	repo, err := forge.ParseRepoRef(f.host.String() + "/" + wire.Owner.Login + "/" + wire.Name)
 	if err != nil {
 		return forge.Repo{}, refusedRepo(err)

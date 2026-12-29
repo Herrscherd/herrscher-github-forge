@@ -24,7 +24,7 @@ type requestedReviewersWire struct {
 	Users []actorWire `json:"users"`
 }
 
-func (f *account) PullRequestReviewers(ctx context.Context, ref forge.PullRequestRef) ([]forge.PullRequestReviewer, error) {
+func (f *githubForge) PullRequestReviewers(ctx context.Context, ref forge.PullRequestRef) ([]forge.PullRequestReviewer, error) {
 	if err := f.checkRepo(ref.Repo()); err != nil {
 		return nil, err
 	}
@@ -47,7 +47,7 @@ func (f *account) PullRequestReviewers(ctx context.Context, ref forge.PullReques
 	return reviewersOf(pull.wire.User.Login, head, requested, reviews)
 }
 
-func (f *account) requestedReviewersListing(ref forge.PullRequestRef) func(int) *url.URL {
+func (f *githubForge) requestedReviewersListing(ref forge.PullRequestRef) func(int) *url.URL {
 	return func(number int) *url.URL {
 		return f.pagedRepoURL(ref.Repo(), url.Values{}, number, "pulls", strconv.Itoa(ref.Number()), "requested_reviewers")
 	}

@@ -80,9 +80,9 @@ func feedKindOf(eventType string) (forge.PullRequestEventKind, bool) {
 	return 0, false
 }
 
-var _ forge.PullRequestFeed = (*account)(nil)
+var _ forge.PullRequestFeed = (*githubForge)(nil)
 
-func (f *account) PullRequestEvents(ctx context.Context, ref forge.PullRequestRef) (<-chan forge.PullRequestSignal, error) {
+func (f *githubForge) PullRequestEvents(ctx context.Context, ref forge.PullRequestRef) (<-chan forge.PullRequestSignal, error) {
 	if err := f.checkRepo(ref.Repo()); err != nil {
 		return nil, err
 	}
@@ -104,7 +104,7 @@ func (f *account) PullRequestEvents(ctx context.Context, ref forge.PullRequestRe
 	return out, nil
 }
 
-func (f *account) subscribe(ctx context.Context, ref forge.PullRequestRef) (string, error) {
+func (f *githubForge) subscribe(ctx context.Context, ref forge.PullRequestRef) (string, error) {
 	payload, err := encodeJSON(subscriptionRequest{ResourceURL: pullResourceURL(ref), EventTypes: feedEventTypes()})
 	if err != nil {
 		return "", err
@@ -149,7 +149,7 @@ func newStdSilenceTimer(d time.Duration) silenceTimer {
 	return stdSilenceTimer{timer: time.NewTimer(d)}
 }
 
-func (f *account) openFeed(ctx context.Context, subscription string) (io.ReadCloser, error) {
+func (f *githubForge) openFeed(ctx context.Context, subscription string) (io.ReadCloser, error) {
 	if err := f.quota.refusal(f.now()); err != nil {
 		return nil, err
 	}
@@ -181,7 +181,7 @@ func (f *account) openFeed(ctx context.Context, subscription string) (io.ReadClo
 	return feedBody{ReadCloser: resp.Body, release: cancelOpen}, nil
 }
 
-func (f *account) silentHeaders(resp *http.Response, err error) error {
+func (f *githubForge) silentHeaders(resp *http.Response, err error) error {
 	silence := fmt.Errorf("no response headers from the event feed within %s: %w", feedHeaderWait, ErrFeedSilent)
 	if resp == nil {
 		return errors.Join(silence, err)
@@ -209,7 +209,7 @@ func (b feedBody) Close() error {
 	return err
 }
 
-func (f *account) feedCheck(ctx context.Context) statusVerifier {
+func (f *githubForge) feedCheck(ctx context.Context) statusVerifier {
 	return func(resp *http.Response) error {
 		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound {
 			if previewRefused(resp.Body) {
@@ -236,7 +236,7 @@ func pullResourceURL(ref forge.PullRequestRef) string {
 	return fmt.Sprintf("https://%s/%s/%s/pull/%d", publicHost, repo.Namespace(), repo.Name(), ref.Number())
 }
 
-func (f *account) pump(ctx context.Context, stopStream context.CancelFunc, body io.ReadCloser, out chan<- forge.PullRequestSignal) {
+func (f *githubForge) pump(ctx context.Context, stopStream context.CancelFunc, body io.ReadCloser, out chan<- forge.PullRequestSignal) {
 	frames := make(chan feedFrame)
 	stop := make(chan struct{})
 	readerDone := make(chan struct{})
@@ -260,7 +260,7 @@ func releaseFeedBody(body io.Closer) {
 	}
 }
 
-func (f *account) fanOut(ctx context.Context, frames <-chan feedFrame, out chan<- forge.PullRequestSignal) {
+func (f *githubForge) fanOut(ctx context.Context, frames <-chan feedFrame, out chan<- forge.PullRequestSignal) {
 	var queue feedQueue
 	incoming := frames
 	silence := f.newSilenceTimer(f.feedSilence)

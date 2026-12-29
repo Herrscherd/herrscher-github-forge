@@ -66,7 +66,7 @@ func diffSideName(side forge.DiffSide) (string, error) {
 	return "", fmt.Errorf("%s: %w", side, forge.ErrInvalidDiffSide)
 }
 
-func (f *account) MarkReadyForReview(ctx context.Context, ref forge.PullRequestRef) error {
+func (f *githubForge) MarkReadyForReview(ctx context.Context, ref forge.PullRequestRef) error {
 	if err := f.checkRepo(ref.Repo()); err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func (f *account) MarkReadyForReview(ctx context.Context, ref forge.PullRequestR
 	return f.mutate(ctx, markReadyMutation, map[string]any{"pullRequestId": read.wire.NodeID})
 }
 
-func (f *account) SubmitReview(ctx context.Context, review forge.ReviewSubmission) error {
+func (f *githubForge) SubmitReview(ctx context.Context, review forge.ReviewSubmission) error {
 	if err := review.Validate(); err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func (f *account) SubmitReview(ctx context.Context, review forge.ReviewSubmissio
 	return f.exchangeWrite(ctx, spec)
 }
 
-func (f *account) CommentOnLine(ctx context.Context, comment forge.LineComment) error {
+func (f *githubForge) CommentOnLine(ctx context.Context, comment forge.LineComment) error {
 	if err := comment.Validate(); err != nil {
 		return err
 	}
@@ -132,7 +132,7 @@ func (f *account) CommentOnLine(ctx context.Context, comment forge.LineComment) 
 	return f.exchangeWrite(ctx, spec)
 }
 
-func (f *account) MergeAtHead(ctx context.Context, merge forge.PullRequestMerge) error {
+func (f *githubForge) MergeAtHead(ctx context.Context, merge forge.PullRequestMerge) error {
 	if err := merge.Validate(); err != nil {
 		return err
 	}
@@ -166,7 +166,7 @@ func (f *account) MergeAtHead(ctx context.Context, merge forge.PullRequestMerge)
 	return nil
 }
 
-func (f *account) requireHead(ctx context.Context, ref forge.PullRequestRef, head forge.CommitSHA) error {
+func (f *githubForge) requireHead(ctx context.Context, ref forge.PullRequestRef, head forge.CommitSHA) error {
 	read, err := f.fetchPull(ctx, ref, "")
 	if err != nil {
 		return err
@@ -181,21 +181,21 @@ func (f *account) requireHead(ctx context.Context, ref forge.PullRequestRef, hea
 	return nil
 }
 
-func (f *account) exchangeWrite(ctx context.Context, spec request) error {
+func (f *githubForge) exchangeWrite(ctx context.Context, spec request) error {
 	check := func(resp *http.Response) error {
 		return f.writeStatus(ctx, resp)
 	}
 	return f.exchangeChecked(ctx, spec, check, ignoreResponse)
 }
 
-func (f *account) writeStatus(ctx context.Context, resp *http.Response) error {
+func (f *githubForge) writeStatus(ctx context.Context, resp *http.Response) error {
 	if resp.StatusCode == statusRejected {
 		return fmt.Errorf("forge answered %d: %w", resp.StatusCode, forge.ErrWriteRefused)
 	}
 	return f.statusError(ctx, resp, nil)
 }
 
-func (f *account) mergeRefusal(ctx context.Context, ref forge.PullRequestRef) error {
+func (f *githubForge) mergeRefusal(ctx context.Context, ref forge.PullRequestRef) error {
 	read, err := f.fetchPull(ctx, ref, "")
 	if err != nil {
 		return err

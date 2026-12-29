@@ -103,7 +103,7 @@ type rollupContextWire struct {
 	State      string `json:"state"`
 }
 
-func (f *account) PullRequests(ctx context.Context, repo forge.RepoRef, query forge.PullRequestQuery, page forge.PageRequest) (forge.Page[forge.PullRequestSummary], error) {
+func (f *githubForge) PullRequests(ctx context.Context, repo forge.RepoRef, query forge.PullRequestQuery, page forge.PageRequest) (forge.Page[forge.PullRequestSummary], error) {
 	if err := f.checkRepo(repo); err != nil {
 		return forge.Page[forge.PullRequestSummary]{}, err
 	}

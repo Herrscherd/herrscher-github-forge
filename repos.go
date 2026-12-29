@@ -40,7 +40,7 @@ func (p permissionsWire) repoPermission() forge.RepoPermission {
 	return forge.PermissionNone
 }
 
-func (f *account) Connection(ctx context.Context) (forge.Connection, error) {
+func (f *githubForge) Connection(ctx context.Context) (forge.Connection, error) {
 	var connection forge.Connection
 	spec := request{method: http.MethodGet, target: f.restURL(nil, "user")}
 	err := f.exchange(ctx, spec, func(token forge.Token, resp *http.Response) error {
@@ -69,7 +69,7 @@ func scopesOf(header string) []string {
 	return scopes
 }
 
-func (f *account) RepoAccess(ctx context.Context, repo forge.RepoRef) (forge.RepoPermission, error) {
+func (f *githubForge) RepoAccess(ctx context.Context, repo forge.RepoRef) (forge.RepoPermission, error) {
 	if err := f.checkRepo(repo); err != nil {
 		return forge.PermissionNone, err
 	}

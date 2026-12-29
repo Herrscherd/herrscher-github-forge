@@ -89,7 +89,7 @@ func (p pullWire) toPullRequest(ref forge.PullRequestRef) (forge.PullRequest, er
 	}, nil
 }
 
-func (f *account) pullURL(ref forge.PullRequestRef, elements ...string) *url.URL {
+func (f *githubForge) pullURL(ref forge.PullRequestRef, elements ...string) *url.URL {
 	path := slices.Concat([]string{"pulls", strconv.Itoa(ref.Number())}, elements)
 	return f.repoURL(ref.Repo(), nil, path...)
 }
@@ -100,7 +100,7 @@ type pullRead struct {
 	notModified bool
 }
 
-func (f *account) fetchPull(ctx context.Context, ref forge.PullRequestRef, ifNoneMatch string) (pullRead, error) {
+func (f *githubForge) fetchPull(ctx context.Context, ref forge.PullRequestRef, ifNoneMatch string) (pullRead, error) {
 	spec := request{method: http.MethodGet, target: f.pullURL(ref), ifNoneMatch: ifNoneMatch}
 	var read pullRead
 	err := f.exchange(ctx, spec, func(_ forge.Token, resp *http.Response) error {
@@ -114,7 +114,7 @@ func (f *account) fetchPull(ctx context.Context, ref forge.PullRequestRef, ifNon
 	return read, err
 }
 
-func (f *account) PullRequest(ctx context.Context, ref forge.PullRequestRef, since forge.Revision) (forge.PullRequest, error) {
+func (f *githubForge) PullRequest(ctx context.Context, ref forge.PullRequestRef, since forge.Revision) (forge.PullRequest, error) {
 	if err := f.checkRepo(ref.Repo()); err != nil {
 		return forge.PullRequest{}, err
 	}
@@ -139,7 +139,7 @@ func (f *account) PullRequest(ctx context.Context, ref forge.PullRequestRef, sin
 	return f.fullPull(ctx, ref)
 }
 
-func (f *account) fullPull(ctx context.Context, ref forge.PullRequestRef) (forge.PullRequest, error) {
+func (f *githubForge) fullPull(ctx context.Context, ref forge.PullRequestRef) (forge.PullRequest, error) {
 	read, err := f.fetchPull(ctx, ref, "")
 	if err != nil {
 		return forge.PullRequest{}, err
@@ -147,7 +147,7 @@ func (f *account) fullPull(ctx context.Context, ref forge.PullRequestRef) (forge
 	return f.assemble(ctx, ref, read)
 }
 
-func (f *account) unchangedSince(ctx context.Context, ref forge.PullRequestRef, prev revisionState) (bool, error) {
+func (f *githubForge) unchangedSince(ctx context.Context, ref forge.PullRequestRef, prev revisionState) (bool, error) {
 	if prev.head == (forge.CommitSHA{}) {
 		return false, nil
 	}
@@ -172,7 +172,7 @@ func (f *account) unchangedSince(ctx context.Context, ref forge.PullRequestRef, 
 	return true, nil
 }
 
-func (f *account) assemble(ctx context.Context, ref forge.PullRequestRef, read pullRead) (forge.PullRequest, error) {
+func (f *githubForge) assemble(ctx context.Context, ref forge.PullRequestRef, read pullRead) (forge.PullRequest, error) {
 	pull, err := read.wire.toPullRequest(ref)
 	if err != nil {
 		return forge.PullRequest{}, err
@@ -197,7 +197,7 @@ func (f *account) assemble(ctx context.Context, ref forge.PullRequestRef, read p
 	return pull, nil
 }
 
-func (f *account) OpenPullRequest(ctx context.Context, draft forge.PullRequestDraft) (forge.PullRequest, error) {
+func (f *githubForge) OpenPullRequest(ctx context.Context, draft forge.PullRequestDraft) (forge.PullRequest, error) {
 	if err := f.checkRepo(draft.Repo); err != nil {
 		return forge.PullRequest{}, err
 	}

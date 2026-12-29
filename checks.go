@@ -116,7 +116,7 @@ func checkRunConclusion(text string) forge.CheckConclusion {
 	return forge.ConclusionOther
 }
 
-func (f *account) Checks(ctx context.Context, repo forge.RepoRef, commit forge.CommitSHA, page forge.PageRequest) (forge.Page[forge.Check], error) {
+func (f *githubForge) Checks(ctx context.Context, repo forge.RepoRef, commit forge.CommitSHA, page forge.PageRequest) (forge.Page[forge.Check], error) {
 	if err := f.checkRepo(repo); err != nil {
 		return forge.Page[forge.Check]{}, err
 	}
@@ -269,13 +269,13 @@ func statusChecks(commit forge.CommitSHA) func(io.Reader) ([]forge.Check, error)
 	}
 }
 
-func (f *account) checkRunsListing(repo forge.RepoRef, commit forge.CommitSHA) func(int) *url.URL {
+func (f *githubForge) checkRunsListing(repo forge.RepoRef, commit forge.CommitSHA) func(int) *url.URL {
 	return func(number int) *url.URL {
 		return f.pagedRepoURL(repo, url.Values{"filter": {"latest"}}, number, "commits", commit.String(), "check-runs")
 	}
 }
 
-func (f *account) statusListing(repo forge.RepoRef, commit forge.CommitSHA) func(int) *url.URL {
+func (f *githubForge) statusListing(repo forge.RepoRef, commit forge.CommitSHA) func(int) *url.URL {
 	return func(number int) *url.URL {
 		return f.pagedRepoURL(repo, url.Values{}, number, "commits", commit.String(), "status")
 	}
@@ -287,7 +287,7 @@ type headChecks struct {
 	statuses listingState
 }
 
-func (f *account) readHeadChecks(ctx context.Context, repo forge.RepoRef, commit forge.CommitSHA) (headChecks, error) {
+func (f *githubForge) readHeadChecks(ctx context.Context, repo forge.RepoRef, commit forge.CommitSHA) (headChecks, error) {
 	runs, runState, runErr := readListing(ctx, f, f.checkRunsListing(repo, commit), checkRunChecks(repo, commit))
 	statuses, statusState, statusErr := readListing(ctx, f, f.statusListing(repo, commit), statusChecks(commit))
 	if err := firstUnreadable(runErr, statusErr); err != nil {

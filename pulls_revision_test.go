@@ -369,7 +369,7 @@ func TestPullRequestCostWhenAListSpansPages(t *testing.T) {
 	}
 }
 
-func quotaRemaining(f *account) int {
+func quotaRemaining(f *githubForge) int {
 	f.quota.mu.Lock()
 	defer f.quota.mu.Unlock()
 	return f.quota.remaining
@@ -426,7 +426,7 @@ func TestPullRequestAtRestCostsFourNotModifiedProbesAndNoQuota(t *testing.T) {
 	}
 }
 
-func newCountingForge(tb testing.TB, fake *fakeGitHub) (*account, *atomic.Int32) {
+func newCountingForge(tb testing.TB, fake *fakeGitHub) (*githubForge, *atomic.Int32) {
 	tb.Helper()
 	var conditional atomic.Int32
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

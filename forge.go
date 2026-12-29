@@ -12,7 +12,7 @@ import (
 	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
-type account struct {
+type githubForge struct {
 	host             contracts.ForgeHost
 	creds            forge.Credentials
 	api              endpoints
@@ -26,10 +26,10 @@ type account struct {
 	newSilenceTimer  func(time.Duration) silenceTimer
 }
 
-func newForge(host contracts.ForgeHost, creds forge.Credentials, api endpoints, client *http.Client, now func() time.Time) *account {
+func newForge(host contracts.ForgeHost, creds forge.Credentials, api endpoints, client *http.Client, now func() time.Time) *githubForge {
 	policed := *client
 	policed.CheckRedirect = dropAuthorizationAcrossOrigins
-	return &account{
+	return &githubForge{
 		host:             host,
 		creds:            creds,
 		api:              api,
@@ -43,11 +43,11 @@ func newForge(host contracts.ForgeHost, creds forge.Credentials, api endpoints, 
 	}
 }
 
-func (f *account) Manifest() contracts.Manifest {
+func (f *githubForge) Manifest() contracts.Manifest {
 	return manifest()
 }
 
-func (f *account) checkRepo(repo forge.RepoRef) error {
+func (f *githubForge) checkRepo(repo forge.RepoRef) error {
 	if err := forge.RequireRepoHost(f.host, repo); err != nil {
 		return err
 	}
@@ -57,24 +57,24 @@ func (f *account) checkRepo(repo forge.RepoRef) error {
 	return nil
 }
 
-func (f *account) restURL(query url.Values, elements ...string) *url.URL {
+func (f *githubForge) restURL(query url.Values, elements ...string) *url.URL {
 	target := f.api.rest.JoinPath(elements...)
 	target.RawQuery = query.Encode()
 	return target
 }
 
-func (f *account) repoURL(repo forge.RepoRef, query url.Values, elements ...string) *url.URL {
+func (f *githubForge) repoURL(repo forge.RepoRef, query url.Values, elements ...string) *url.URL {
 	path := slices.Concat([]string{"repos", repo.Namespace(), repo.Name()}, elements)
 	return f.restURL(query, path...)
 }
 
 var (
-	_ forge.Forge                     = (*account)(nil)
-	_ forge.ConditionalIssues         = (*account)(nil)
-	_ forge.IssueWriter               = (*account)(nil)
-	_ forge.RequiredChecksSource      = (*account)(nil)
-	_ forge.Reviewer                  = (*account)(nil)
-	_ forge.PullRequestLister         = (*account)(nil)
-	_ forge.PullRequestReviewerLister = (*account)(nil)
-	_ forge.PullRequestCommitLister   = (*account)(nil)
+	_ forge.Forge                     = (*githubForge)(nil)
+	_ forge.ConditionalIssues         = (*githubForge)(nil)
+	_ forge.IssueWriter               = (*githubForge)(nil)
+	_ forge.RequiredChecksSource      = (*githubForge)(nil)
+	_ forge.Reviewer                  = (*githubForge)(nil)
+	_ forge.PullRequestLister         = (*githubForge)(nil)
+	_ forge.PullRequestReviewerLister = (*githubForge)(nil)
+	_ forge.PullRequestCommitLister   = (*githubForge)(nil)
 )

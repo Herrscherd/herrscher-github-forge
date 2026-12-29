@@ -39,13 +39,13 @@ func decodeReviews(body io.Reader) ([]reviewWire, error) {
 	return reviews, nil
 }
 
-func (f *account) reviewsListing(ref forge.PullRequestRef) func(int) *url.URL {
+func (f *githubForge) reviewsListing(ref forge.PullRequestRef) func(int) *url.URL {
 	return func(number int) *url.URL {
 		return f.pagedRepoURL(ref.Repo(), url.Values{}, number, "pulls", strconv.Itoa(ref.Number()), "reviews")
 	}
 }
 
-func (f *account) readReviews(ctx context.Context, ref forge.PullRequestRef) (forge.ReviewID, listingState, error) {
+func (f *githubForge) readReviews(ctx context.Context, ref forge.PullRequestRef) (forge.ReviewID, listingState, error) {
 	reviews, state, err := readListing(ctx, f, f.reviewsListing(ref), decodeReviews)
 	if degraded(err) {
 		return "", listingState{}, nil

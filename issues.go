@@ -121,7 +121,7 @@ func sortDirectionName(direction forge.SortDirection) string {
 	return ""
 }
 
-func (f *account) Issue(ctx context.Context, ref forge.IssueRef) (forge.Issue, error) {
+func (f *githubForge) Issue(ctx context.Context, ref forge.IssueRef) (forge.Issue, error) {
 	if err := f.checkRepo(ref.Repo()); err != nil {
 		return forge.Issue{}, err
 	}
@@ -163,7 +163,7 @@ func issuesOf(wires []issueWire, repo forge.RepoRef, updatedSince time.Time) ([]
 	return items, nil
 }
 
-func (f *account) issuesURL(repo forge.RepoRef, query forge.IssueQuery, limit, number int) (*url.URL, error) {
+func (f *githubForge) issuesURL(repo forge.RepoRef, query forge.IssueQuery, limit, number int) (*url.URL, error) {
 	state, err := issueStateName(query.Listed())
 	if err != nil {
 		return nil, err
@@ -193,7 +193,7 @@ func (f *account) issuesURL(repo forge.RepoRef, query forge.IssueQuery, limit, n
 	return f.repoURL(repo, values, "issues"), nil
 }
 
-func (f *account) Issues(ctx context.Context, repo forge.RepoRef, query forge.IssueQuery, page forge.PageRequest) (forge.Page[forge.Issue], error) {
+func (f *githubForge) Issues(ctx context.Context, repo forge.RepoRef, query forge.IssueQuery, page forge.PageRequest) (forge.Page[forge.Issue], error) {
 	listing, err := f.IssuesSince(ctx, repo, query, page, "")
 	if err != nil {
 		return forge.Page[forge.Issue]{}, err
@@ -201,7 +201,7 @@ func (f *account) Issues(ctx context.Context, repo forge.RepoRef, query forge.Is
 	return listing.Page, nil
 }
 
-func (f *account) IssuesSince(ctx context.Context, repo forge.RepoRef, query forge.IssueQuery, page forge.PageRequest, since forge.Revision) (forge.IssueListing, error) {
+func (f *githubForge) IssuesSince(ctx context.Context, repo forge.RepoRef, query forge.IssueQuery, page forge.PageRequest, since forge.Revision) (forge.IssueListing, error) {
 	if err := f.checkRepo(repo); err != nil {
 		return forge.IssueListing{}, err
 	}
@@ -232,7 +232,7 @@ func (f *account) IssuesSince(ctx context.Context, repo forge.RepoRef, query for
 	return listing, nil
 }
 
-func (f *account) issuesRequest(repo forge.RepoRef, query forge.IssueQuery, page forge.PageRequest, since forge.Revision) (request, error) {
+func (f *githubForge) issuesRequest(repo forge.RepoRef, query forge.IssueQuery, page forge.PageRequest, since forge.Revision) (request, error) {
 	limit, err := pageLimit(page)
 	if err != nil {
 		return request{}, err
@@ -281,7 +281,7 @@ type commentWire struct {
 	Body string `json:"body"`
 }
 
-func (f *account) OpenIssue(ctx context.Context, draft forge.IssueDraft) (forge.Issue, error) {
+func (f *githubForge) OpenIssue(ctx context.Context, draft forge.IssueDraft) (forge.Issue, error) {
 	if err := f.checkRepo(draft.Repo); err != nil {
 		return forge.Issue{}, err
 	}
@@ -309,7 +309,7 @@ func (f *account) OpenIssue(ctx context.Context, draft forge.IssueDraft) (forge.
 	return opened, exchangeErr
 }
 
-func (f *account) CommentOnIssue(ctx context.Context, ref forge.IssueRef, body string) error {
+func (f *githubForge) CommentOnIssue(ctx context.Context, ref forge.IssueRef, body string) error {
 	if err := f.checkRepo(ref.Repo()); err != nil {
 		return err
 	}

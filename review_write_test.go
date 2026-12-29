@@ -84,7 +84,7 @@ type writeVerb struct {
 	method  string
 	path    string
 	guarded bool
-	call    func(context.Context, *account, forge.RepoRef, forge.CommitSHA) error
+	call    func(context.Context, *githubForge, forge.RepoRef, forge.CommitSHA) error
 }
 
 func writeVerbs(t *testing.T) []writeVerb {
@@ -92,19 +92,19 @@ func writeVerbs(t *testing.T) []writeVerb {
 	return []writeVerb{
 		{
 			name: "SubmitReview", method: http.MethodPost, path: testPathReviews, guarded: true,
-			call: func(ctx context.Context, f *account, repo forge.RepoRef, head forge.CommitSHA) error {
+			call: func(ctx context.Context, f *githubForge, repo forge.RepoRef, head forge.CommitSHA) error {
 				return f.SubmitReview(ctx, mustReviewSubmission(t, repo, head, forge.ReviewVerdictApprove, ""))
 			},
 		},
 		{
 			name: "CommentOnLine", method: http.MethodPost, path: testPathComments, guarded: true,
-			call: func(ctx context.Context, f *account, repo forge.RepoRef, head forge.CommitSHA) error {
+			call: func(ctx context.Context, f *githubForge, repo forge.RepoRef, head forge.CommitSHA) error {
 				return f.CommentOnLine(ctx, mustLineComment(t, repo, head, forge.DiffSideRight))
 			},
 		},
 		{
 			name: "MergeAtHead", method: http.MethodPut, path: testPathMerge,
-			call: func(ctx context.Context, f *account, repo forge.RepoRef, _ forge.CommitSHA) error {
+			call: func(ctx context.Context, f *githubForge, repo forge.RepoRef, _ forge.CommitSHA) error {
 				return f.MergeAtHead(ctx, mustMerge(t, repo))
 			},
 		},
@@ -128,7 +128,7 @@ func (s *writeServer) record(path string) {
 	s.writes = append(s.writes, path)
 }
 
-func newWriteForge(t *testing.T, verb writeVerb, pull map[string]any, status int, answer any) (*account, *writeServer) {
+func newWriteForge(t *testing.T, verb writeVerb, pull map[string]any, status int, answer any) (*githubForge, *writeServer) {
 	t.Helper()
 	served := &writeServer{}
 	mux := http.NewServeMux()

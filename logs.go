@@ -44,7 +44,7 @@ func readTail(body io.Reader, keep int, limit int64) ([]byte, error) {
 	return buffer.bytes(), nil
 }
 
-func (f *account) JobLog(ctx context.Context, job forge.JobRef, maxBytes int) ([]byte, error) {
+func (f *githubForge) JobLog(ctx context.Context, job forge.JobRef, maxBytes int) ([]byte, error) {
 	if err := f.checkRepo(job.Repo()); err != nil {
 		return nil, err
 	}

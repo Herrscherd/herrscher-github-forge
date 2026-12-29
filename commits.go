@@ -108,7 +108,7 @@ func cursorNumber(text string, least, most int) (int, error) {
 	return number, nil
 }
 
-func (f *account) PullRequestCommits(ctx context.Context, ref forge.PullRequestRef, page forge.PageRequest) (forge.Page[forge.PullRequestCommit], error) {
+func (f *githubForge) PullRequestCommits(ctx context.Context, ref forge.PullRequestRef, page forge.PageRequest) (forge.Page[forge.PullRequestCommit], error) {
 	if err := f.checkRepo(ref.Repo()); err != nil {
 		return forge.Page[forge.PullRequestCommit]{}, err
 	}
@@ -123,7 +123,7 @@ func (f *account) PullRequestCommits(ctx context.Context, ref forge.PullRequestR
 	return f.commitPage(ctx, ref.Repo(), cursor)
 }
 
-func (f *account) commitCursorFor(ctx context.Context, ref forge.PullRequestRef, page forge.PageRequest, limit int) (commitCursor, error) {
+func (f *githubForge) commitCursorFor(ctx context.Context, ref forge.PullRequestRef, page forge.PageRequest, limit int) (commitCursor, error) {
 	if page.Cursor != "" {
 		cursor, err := parseCommitCursor(page.Cursor)
 		if err != nil {
@@ -152,7 +152,7 @@ func (f *account) commitCursorFor(ctx context.Context, ref forge.PullRequestRef,
 	return commitCursor{repo: commitRepoKey(ref.Repo()), number: ref.Number(), base: base, head: head, limit: limit, page: 1}, nil
 }
 
-func (f *account) commitPage(ctx context.Context, repo forge.RepoRef, cursor commitCursor) (forge.Page[forge.PullRequestCommit], error) {
+func (f *githubForge) commitPage(ctx context.Context, repo forge.RepoRef, cursor commitCursor) (forge.Page[forge.PullRequestCommit], error) {
 	values := url.Values{}
 	values.Set("per_page", strconv.Itoa(cursor.limit))
 	values.Set("page", strconv.Itoa(cursor.page))

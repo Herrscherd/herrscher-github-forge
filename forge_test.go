@@ -90,7 +90,7 @@ func testRepo(tb testing.TB) forge.RepoRef {
 	return mustRepo(tb, "github.com/acme/widgets")
 }
 
-func newTestForge(tb testing.TB, handler http.Handler) (*account, *fakeCreds) {
+func newTestForge(tb testing.TB, handler http.Handler) (*githubForge, *fakeCreds) {
 	tb.Helper()
 	server := httptest.NewServer(handler)
 	tb.Cleanup(server.Close)

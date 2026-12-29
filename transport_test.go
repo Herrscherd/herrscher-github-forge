@@ -245,7 +245,7 @@ func TestTooManyRedirectsStopsTheChain(t *testing.T) {
 	}
 }
 
-func jobLogForge(t *testing.T, server *httptest.Server) *account {
+func jobLogForge(t *testing.T, server *httptest.Server) *githubForge {
 	t.Helper()
 	api, err := parseEndpoints(server.URL, server.URL+"/graphql")
 	if err != nil {

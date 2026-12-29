@@ -47,14 +47,14 @@ type responder func(token forge.Token, resp *http.Response) error
 
 type statusVerifier func(resp *http.Response) error
 
-func (f *account) exchange(ctx context.Context, spec request, handle responder) error {
+func (f *githubForge) exchange(ctx context.Context, spec request, handle responder) error {
 	check := func(resp *http.Response) error {
 		return f.statusError(ctx, resp, spec.accepted)
 	}
 	return f.exchangeChecked(ctx, spec, check, handle)
 }
 
-func (f *account) exchangeChecked(ctx context.Context, spec request, check statusVerifier, handle responder) error {
+func (f *githubForge) exchangeChecked(ctx context.Context, spec request, check statusVerifier, handle responder) error {
 	if !spec.graphQL {
 		if err := f.quota.refusal(f.now()); err != nil {
 			return err
@@ -71,7 +71,7 @@ func (f *account) exchangeChecked(ctx context.Context, spec request, check statu
 	return f.finish(resp, check, token, handle)
 }
 
-func (f *account) send(ctx context.Context, spec request) (*http.Response, forge.Token, error) {
+func (f *githubForge) send(ctx context.Context, spec request) (*http.Response, forge.Token, error) {
 	token, err := f.token(ctx)
 	if err != nil {
 		return nil, forge.Token{}, err
@@ -87,7 +87,7 @@ func (f *account) send(ctx context.Context, spec request) (*http.Response, forge
 	return resp, token, nil
 }
 
-func (f *account) finish(resp *http.Response, check statusVerifier, token forge.Token, handle responder) error {
+func (f *githubForge) finish(resp *http.Response, check statusVerifier, token forge.Token, handle responder) error {
 	f.quota.observe(resp.Header)
 	err := check(resp)
 	if err == nil {
@@ -96,7 +96,7 @@ func (f *account) finish(resp *http.Response, check statusVerifier, token forge.
 	return errors.Join(err, resp.Body.Close())
 }
 
-func (f *account) token(ctx context.Context) (forge.Token, error) {
+func (f *githubForge) token(ctx context.Context) (forge.Token, error) {
 	token, err := f.creds.Token(ctx, f.host)
 	if err != nil {
 		return forge.Token{}, fmt.Errorf("forge token of %s: %w", f.host, err)
@@ -107,7 +107,7 @@ func (f *account) token(ctx context.Context) (forge.Token, error) {
 	return token, nil
 }
 
-func (f *account) acquire(ctx context.Context) error {
+func (f *githubForge) acquire(ctx context.Context) error {
 	select {
 	case f.slots <- struct{}{}:
 		return nil
@@ -116,7 +116,7 @@ func (f *account) acquire(ctx context.Context) error {
 	}
 }
 
-func (f *account) release() {
+func (f *githubForge) release() {
 	<-f.slots
 }
 
@@ -145,7 +145,7 @@ func newRequest(ctx context.Context, spec request, token forge.Token) (*http.Req
 	return req, nil
 }
 
-func (f *account) statusError(ctx context.Context, resp *http.Response, accepted []int) error {
+func (f *githubForge) statusError(ctx context.Context, resp *http.Response, accepted []int) error {
 	code := resp.StatusCode
 	switch {
 	case code == http.StatusUnauthorized:
@@ -161,7 +161,7 @@ func (f *account) statusError(ctx context.Context, resp *http.Response, accepted
 	return fmt.Errorf("forge answered %d: %w", code, errUnexpectedStatus)
 }
 
-func (f *account) refusedError(resp *http.Response) error {
+func (f *githubForge) refusedError(resp *http.Response) error {
 	if reset, limited := throttleReset(resp.Header, f.now()); limited || resp.StatusCode == http.StatusTooManyRequests {
 		return &forge.RateLimitedError{Reset: reset}
 	}
@@ -227,7 +227,7 @@ func encodeJSON(payload any) ([]byte, error) {
 	return data, nil
 }
 
-func (f *account) getJSON(ctx context.Context, target *url.URL, out any) error {
+func (f *githubForge) getJSON(ctx context.Context, target *url.URL, out any) error {
 	spec := request{method: http.MethodGet, target: target}
 	return f.exchange(ctx, spec, func(_ forge.Token, resp *http.Response) error {
 		return decodeJSON(resp.Body, out)
@@ -249,12 +249,12 @@ type graphQLFailureWire struct {
 	Message string `json:"message"`
 }
 
-func (f *account) mutate(ctx context.Context, mutation string, input map[string]any) error {
+func (f *githubForge) mutate(ctx context.Context, mutation string, input map[string]any) error {
 	var ignored struct{}
 	return f.graphQL(ctx, mutation, map[string]any{"input": input}, &ignored)
 }
 
-func (f *account) graphQL(ctx context.Context, query string, variables map[string]any, out any) error {
+func (f *githubForge) graphQL(ctx context.Context, query string, variables map[string]any, out any) error {
 	payload, err := encodeJSON(graphQLRequest{Query: query, Variables: variables})
 	if err != nil {
 		return err
