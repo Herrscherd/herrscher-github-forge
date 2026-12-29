@@ -9,11 +9,12 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
-type forge struct {
+type githubForge struct {
 	host             contracts.ForgeHost
-	creds            contracts.ForgeCredentials
+	creds            forge.Credentials
 	api              endpoints
 	client           *http.Client
 	now              func() time.Time
@@ -25,10 +26,10 @@ type forge struct {
 	newSilenceTimer  func(time.Duration) silenceTimer
 }
 
-func newForge(host contracts.ForgeHost, creds contracts.ForgeCredentials, api endpoints, client *http.Client, now func() time.Time) *forge {
+func newForge(host contracts.ForgeHost, creds forge.Credentials, api endpoints, client *http.Client, now func() time.Time) *githubForge {
 	policed := *client
 	policed.CheckRedirect = dropAuthorizationAcrossOrigins
-	return &forge{
+	return &githubForge{
 		host:             host,
 		creds:            creds,
 		api:              api,
@@ -42,38 +43,38 @@ func newForge(host contracts.ForgeHost, creds contracts.ForgeCredentials, api en
 	}
 }
 
-func (f *forge) Manifest() contracts.Manifest {
+func (f *githubForge) Manifest() contracts.Manifest {
 	return manifest()
 }
 
-func (f *forge) checkRepo(repo contracts.ForgeRepoRef) error {
-	if err := contracts.RequireRepoHost(f.host, repo); err != nil {
+func (f *githubForge) checkRepo(repo forge.RepoRef) error {
+	if err := forge.RequireRepoHost(f.host, repo); err != nil {
 		return err
 	}
 	if strings.Contains(repo.Namespace(), "/") {
-		return fmt.Errorf("%s: namespace has more than one segment: %w", repo, contracts.ErrInvalidRepoRef)
+		return fmt.Errorf("%s: namespace has more than one segment: %w", repo, forge.ErrInvalidRepoRef)
 	}
 	return nil
 }
 
-func (f *forge) restURL(query url.Values, elements ...string) *url.URL {
+func (f *githubForge) restURL(query url.Values, elements ...string) *url.URL {
 	target := f.api.rest.JoinPath(elements...)
 	target.RawQuery = query.Encode()
 	return target
 }
 
-func (f *forge) repoURL(repo contracts.ForgeRepoRef, query url.Values, elements ...string) *url.URL {
+func (f *githubForge) repoURL(repo forge.RepoRef, query url.Values, elements ...string) *url.URL {
 	path := slices.Concat([]string{"repos", repo.Namespace(), repo.Name()}, elements)
 	return f.restURL(query, path...)
 }
 
 var (
-	_ contracts.Forge                     = (*forge)(nil)
-	_ contracts.ConditionalIssues         = (*forge)(nil)
-	_ contracts.IssueWriter               = (*forge)(nil)
-	_ contracts.RequiredChecksSource      = (*forge)(nil)
-	_ contracts.ForgeReviewer             = (*forge)(nil)
-	_ contracts.PullRequestLister         = (*forge)(nil)
-	_ contracts.PullRequestReviewerLister = (*forge)(nil)
-	_ contracts.PullRequestCommitLister   = (*forge)(nil)
+	_ forge.Forge                     = (*githubForge)(nil)
+	_ forge.ConditionalIssues         = (*githubForge)(nil)
+	_ forge.IssueWriter               = (*githubForge)(nil)
+	_ forge.RequiredChecksSource      = (*githubForge)(nil)
+	_ forge.Reviewer                  = (*githubForge)(nil)
+	_ forge.PullRequestLister         = (*githubForge)(nil)
+	_ forge.PullRequestReviewerLister = (*githubForge)(nil)
+	_ forge.PullRequestCommitLister   = (*githubForge)(nil)
 )

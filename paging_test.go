@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 func TestPageLimitRange(t *testing.T) {
@@ -15,14 +15,14 @@ func TestPageLimitRange(t *testing.T) {
 	}{
 		{limit: 0, want: defaultPageSize},
 		{limit: 1, want: 1},
-		{limit: contracts.MaxPageLimit, want: contracts.MaxPageLimit},
-		{limit: contracts.MaxPageLimit + 1, wantErr: true},
+		{limit: forge.MaxPageLimit, want: forge.MaxPageLimit},
+		{limit: forge.MaxPageLimit + 1, wantErr: true},
 		{limit: -1, wantErr: true},
 	}
 	for _, test := range tests {
-		got, err := pageLimit(contracts.PageRequest{Limit: test.limit})
+		got, err := pageLimit(forge.PageRequest{Limit: test.limit})
 		if test.wantErr {
-			if !errors.Is(err, contracts.ErrInvalidPageLimit) {
+			if !errors.Is(err, forge.ErrInvalidPageLimit) {
 				t.Errorf("limit %d: err = %v, want ErrInvalidPageLimit", test.limit, err)
 			}
 			continue
@@ -63,16 +63,16 @@ func TestNextPageCursorRefusesNextPageThatIsNotANumber(t *testing.T) {
 }
 
 func TestAssociationOf(t *testing.T) {
-	tests := map[string]contracts.AuthorAssociation{
-		"":                       contracts.AssociationNone,
-		"NONE":                   contracts.AssociationNone,
-		"OWNER":                  contracts.AssociationOwner,
-		"MEMBER":                 contracts.AssociationMember,
-		"COLLABORATOR":           contracts.AssociationCollaborator,
-		"CONTRIBUTOR":            contracts.AssociationContributor,
-		"FIRST_TIMER":            contracts.AssociationFirstTimer,
-		"FIRST_TIME_CONTRIBUTOR": contracts.AssociationFirstTimer,
-		"MANNEQUIN":              contracts.AssociationOther,
+	tests := map[string]forge.AuthorAssociation{
+		"":                       forge.AssociationNone,
+		"NONE":                   forge.AssociationNone,
+		"OWNER":                  forge.AssociationOwner,
+		"MEMBER":                 forge.AssociationMember,
+		"COLLABORATOR":           forge.AssociationCollaborator,
+		"CONTRIBUTOR":            forge.AssociationContributor,
+		"FIRST_TIMER":            forge.AssociationFirstTimer,
+		"FIRST_TIME_CONTRIBUTOR": forge.AssociationFirstTimer,
+		"MANNEQUIN":              forge.AssociationOther,
 	}
 	for text, want := range tests {
 		if got := associationOf(text); got != want {

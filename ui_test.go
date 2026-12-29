@@ -10,6 +10,8 @@ import (
 	"testing/fstest"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
+	"github.com/Herrscherd/herrscher-contracts/ui"
 )
 
 const connectionsEverySeconds = 300
@@ -24,21 +26,21 @@ func connectorVerbs() []contracts.UIVerb {
 	return []contracts.UIVerb{{Path: connectionListVerb(), Owner: kind, ReadOnly: true}}
 }
 
-func loadInterface(plugin contracts.Plugin) (contracts.UIBundle, error) {
-	bundle, err := contracts.LoadUI(&plugin)
+func loadInterface(declared plugin.Plugin) (ui.Bundle, error) {
+	bundle, err := plugin.LoadUI(&declared)
 	if err != nil {
-		return contracts.UIBundle{}, err
+		return ui.Bundle{}, err
 	}
 	if err := bundle.CheckVerbs(connectorVerbs()); err != nil {
-		return contracts.UIBundle{}, err
+		return ui.Bundle{}, err
 	}
 	if err := checkPluginReads(bundle); err != nil {
-		return contracts.UIBundle{}, err
+		return ui.Bundle{}, err
 	}
 	return bundle, nil
 }
 
-func checkPluginReads(bundle contracts.UIBundle) error {
+func checkPluginReads(bundle ui.Bundle) error {
 	for index := range bundle.Declaration.Views {
 		for _, binding := range listBindings(&bundle.Declaration.Views[index].Root) {
 			if binding.Refresh.EverySeconds != connectionsEverySeconds {
@@ -49,19 +51,19 @@ func checkPluginReads(bundle contracts.UIBundle) error {
 	return nil
 }
 
-func decodeDeclaration(files fs.FS) (contracts.UIDeclaration, error) {
-	data, err := fs.ReadFile(files, contracts.UIDeclarationFile)
+func decodeDeclaration(files fs.FS) (ui.Declaration, error) {
+	data, err := fs.ReadFile(files, ui.DeclarationFile)
 	if err != nil {
-		return contracts.UIDeclaration{}, err
+		return ui.Declaration{}, err
 	}
-	var declaration contracts.UIDeclaration
+	var declaration ui.Declaration
 	if err := json.Unmarshal(data, &declaration); err != nil {
-		return contracts.UIDeclaration{}, err
+		return ui.Declaration{}, err
 	}
 	return declaration, nil
 }
 
-func uiFilesWith(t *testing.T, mutate func(*contracts.UIDeclaration)) fstest.MapFS {
+func uiFilesWith(t *testing.T, mutate func(*ui.Declaration)) fstest.MapFS {
 	t.Helper()
 	files := fstest.MapFS{}
 	err := fs.WalkDir(uiRoot{}, ".", func(name string, entry fs.DirEntry, err error) error {
@@ -87,13 +89,13 @@ func uiFilesWith(t *testing.T, mutate func(*contracts.UIDeclaration)) fstest.Map
 	if err != nil {
 		t.Fatal(err)
 	}
-	files[contracts.UIDeclarationFile] = &fstest.MapFile{Data: data}
+	files[ui.DeclarationFile] = &fstest.MapFile{Data: data}
 	return files
 }
 
-func listBindings(block *contracts.UIBlock) []*contracts.UIBinding {
-	var found []*contracts.UIBinding
-	if block.Type == contracts.BlockList && block.Bind != nil {
+func listBindings(block *ui.Block) []*ui.Binding {
+	var found []*ui.Binding
+	if block.Type == ui.BlockList && block.Bind != nil {
 		found = append(found, block.Bind)
 	}
 	for index := range block.Children {
@@ -102,7 +104,7 @@ func listBindings(block *contracts.UIBlock) []*contracts.UIBinding {
 	return found
 }
 
-func declaredFields(block *contracts.UIBlock) []contracts.UIField {
+func declaredFields(block *ui.Block) []ui.Field {
 	found := slices.Clone(block.Fields)
 	for index := range block.Children {
 		found = append(found, declaredFields(&block.Children[index])...)
@@ -110,20 +112,20 @@ func declaredFields(block *contracts.UIBlock) []contracts.UIField {
 	return found
 }
 
-func connectionCard(declaration *contracts.UIDeclaration) *contracts.UIBlock {
+func connectionCard(declaration *ui.Declaration) *ui.Block {
 	return &declaration.Views[0].Root.Children[0]
 }
 
-func cardFields(declaration *contracts.UIDeclaration) []contracts.UIField {
+func cardFields(declaration *ui.Declaration) []ui.Field {
 	return connectionCard(declaration).Children[0].Fields
 }
 
 func TestTheInterfaceLoadsAndItsVerbsAreDeclared(t *testing.T) {
-	plugin := pluginDeclaration()
-	if err := contracts.ValidateUI(&plugin); err != nil {
+	declared := pluginDeclaration()
+	if err := plugin.ValidateUI(&declared); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadInterface(plugin); err != nil {
+	if _, err := loadInterface(declared); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -163,27 +165,27 @@ func TestEveryFieldLabelsItsOwnPointer(t *testing.T) {
 }
 
 func TestTheInterfaceRefusesAMalformedDeclaration(t *testing.T) {
-	plugin := pluginDeclaration()
-	plugin.UI = fstest.MapFS{contracts.UIDeclarationFile: &fstest.MapFile{Data: []byte("{")}}
-	if _, err := loadInterface(plugin); !errors.Is(err, contracts.ErrUIDeclaration) {
-		t.Fatalf("got %v, want %v", err, contracts.ErrUIDeclaration)
+	declared := pluginDeclaration()
+	declared.UI = fstest.MapFS{ui.DeclarationFile: &fstest.MapFile{Data: []byte("{")}}
+	if _, err := loadInterface(declared); !errors.Is(err, ui.ErrDeclaration) {
+		t.Fatalf("got %v, want %v", err, ui.ErrDeclaration)
 	}
 }
 
 func TestTheInterfaceRefusesABrokenDeclaration(t *testing.T) {
 	cases := []struct {
 		name   string
-		mutate func(*contracts.UIDeclaration)
+		mutate func(*ui.Declaration)
 		want   error
 	}{
 		{
 			name:   "list reads a verb the plugin does not declare",
-			mutate: func(d *contracts.UIDeclaration) { d.Views[0].Root.Bind.Verb = []string{"github", "nope"} },
-			want:   contracts.ErrUIVerb,
+			mutate: func(d *ui.Declaration) { d.Views[0].Root.Bind.Verb = []string{"github", "nope"} },
+			want:   ui.ErrVerb,
 		},
 		{
 			name: "list refreshes on another period than the plugin period",
-			mutate: func(d *contracts.UIDeclaration) {
+			mutate: func(d *ui.Declaration) {
 				d.Views[0].Root.Bind.Refresh.EverySeconds = connectionsEverySeconds + 1
 			},
 			want: errNotThePluginsRead,
@@ -191,9 +193,9 @@ func TestTheInterfaceRefusesABrokenDeclaration(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			plugin := pluginDeclaration()
-			plugin.UI = uiFilesWith(t, tc.mutate)
-			if _, err := loadInterface(plugin); !errors.Is(err, tc.want) {
+			declared := pluginDeclaration()
+			declared.UI = uiFilesWith(t, tc.mutate)
+			if _, err := loadInterface(declared); !errors.Is(err, tc.want) {
 				t.Fatalf("got %v, want %v", err, tc.want)
 			}
 		})

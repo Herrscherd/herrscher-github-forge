@@ -11,6 +11,7 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const (
@@ -31,12 +32,12 @@ type checkRunFacts struct {
 	completedAt time.Time
 }
 
-func checkRunCheck(repo contracts.ForgeRepoRef, commit contracts.CommitSHA, facts checkRunFacts) (contracts.Check, error) {
+func checkRunCheck(repo forge.RepoRef, commit forge.CommitSHA, facts checkRunFacts) (forge.Check, error) {
 	status, err := checkRunStatus(facts.status)
 	if err != nil {
-		return contracts.Check{}, fmt.Errorf("check run %q: %w", facts.name, err)
+		return forge.Check{}, fmt.Errorf("check run %q: %w", facts.name, err)
 	}
-	check := contracts.Check{
+	check := forge.Check{
 		Name:        facts.name,
 		Commit:      commit,
 		Status:      status,
@@ -46,44 +47,44 @@ func checkRunCheck(repo contracts.ForgeRepoRef, commit contracts.CommitSHA, fact
 		StartedAt:   facts.startedAt,
 		CompletedAt: facts.completedAt,
 	}
-	if check.Status == contracts.CheckCompleted {
+	if check.Status == forge.CheckCompleted {
 		check.Conclusion = checkRunConclusion(facts.conclusion)
 	}
 	if facts.fromActions {
-		job, err := contracts.NewJobRef(repo, facts.jobID)
+		job, err := forge.NewJobRef(repo, facts.jobID)
 		if err != nil {
-			return contracts.Check{}, fmt.Errorf("check run %q: %w", facts.name, err)
+			return forge.Check{}, fmt.Errorf("check run %q: %w", facts.name, err)
 		}
 		check.Job = &job
 	}
 	return check, nil
 }
 
-func statusCheck(commit contracts.CommitSHA, name, state, targetURL string, attempt int64) (contracts.Check, error) {
-	check := contracts.Check{Name: name, Commit: commit, URL: targetURL, Attempt: attempt}
+func statusCheck(commit forge.CommitSHA, name, state, targetURL string, attempt int64) (forge.Check, error) {
+	check := forge.Check{Name: name, Commit: commit, URL: targetURL, Attempt: attempt}
 	switch state {
 	case "SUCCESS":
-		check.Status, check.Conclusion = contracts.CheckCompleted, contracts.ConclusionSuccess
+		check.Status, check.Conclusion = forge.CheckCompleted, forge.ConclusionSuccess
 	case "FAILURE", "ERROR":
-		check.Status, check.Conclusion = contracts.CheckCompleted, contracts.ConclusionFailure
+		check.Status, check.Conclusion = forge.CheckCompleted, forge.ConclusionFailure
 	case "PENDING":
-		check.Status = contracts.CheckInProgress
+		check.Status = forge.CheckInProgress
 	case "EXPECTED":
-		check.Status = contracts.CheckQueued
+		check.Status = forge.CheckQueued
 	default:
-		return contracts.Check{}, fmt.Errorf("status context %q state %s: %w", name, quotedValue(state), errUnexpectedValue)
+		return forge.Check{}, fmt.Errorf("status context %q state %s: %w", name, quotedValue(state), errUnexpectedValue)
 	}
 	return check, nil
 }
 
-func checkRunStatus(text string) (contracts.CheckStatus, error) {
+func checkRunStatus(text string) (forge.CheckStatus, error) {
 	switch text {
 	case "QUEUED", "REQUESTED", "WAITING", "PENDING":
-		return contracts.CheckQueued, nil
+		return forge.CheckQueued, nil
 	case "IN_PROGRESS":
-		return contracts.CheckInProgress, nil
+		return forge.CheckInProgress, nil
 	case "COMPLETED":
-		return contracts.CheckCompleted, nil
+		return forge.CheckCompleted, nil
 	}
 	return 0, fmt.Errorf("status %s: %w", quotedValue(text), errUnexpectedValue)
 }
@@ -95,53 +96,53 @@ func quotedValue(text string) string {
 	return strconv.QuoteToASCII(text)
 }
 
-func checkRunConclusion(text string) contracts.CheckConclusion {
+func checkRunConclusion(text string) forge.CheckConclusion {
 	switch text {
 	case "SUCCESS":
-		return contracts.ConclusionSuccess
+		return forge.ConclusionSuccess
 	case "FAILURE":
-		return contracts.ConclusionFailure
+		return forge.ConclusionFailure
 	case "NEUTRAL":
-		return contracts.ConclusionNeutral
+		return forge.ConclusionNeutral
 	case "CANCELLED":
-		return contracts.ConclusionCancelled
+		return forge.ConclusionCancelled
 	case "SKIPPED":
-		return contracts.ConclusionSkipped
+		return forge.ConclusionSkipped
 	case "TIMED_OUT":
-		return contracts.ConclusionTimedOut
+		return forge.ConclusionTimedOut
 	case "ACTION_REQUIRED":
-		return contracts.ConclusionActionRequired
+		return forge.ConclusionActionRequired
 	}
-	return contracts.ConclusionOther
+	return forge.ConclusionOther
 }
 
-func (f *forge) Checks(ctx context.Context, repo contracts.ForgeRepoRef, commit contracts.CommitSHA, page contracts.PageRequest) (contracts.Page[contracts.Check], error) {
+func (f *githubForge) Checks(ctx context.Context, repo forge.RepoRef, commit forge.CommitSHA, page forge.PageRequest) (forge.Page[forge.Check], error) {
 	if err := f.checkRepo(repo); err != nil {
-		return contracts.Page[contracts.Check]{}, err
+		return forge.Page[forge.Check]{}, err
 	}
-	if commit == (contracts.CommitSHA{}) {
-		return contracts.Page[contracts.Check]{}, errMissingCommit
+	if commit == (forge.CommitSHA{}) {
+		return forge.Page[forge.Check]{}, errMissingCommit
 	}
 	limit, err := pageLimit(page)
 	if err != nil {
-		return contracts.Page[contracts.Check]{}, err
+		return forge.Page[forge.Check]{}, err
 	}
 	offset, err := checkOffset(page.Cursor)
 	if err != nil {
-		return contracts.Page[contracts.Check]{}, err
+		return forge.Page[forge.Check]{}, err
 	}
 	runs, _, err := readListing(ctx, f, f.checkRunsListing(repo, commit), checkRunChecks(repo, commit))
 	if err != nil {
-		return contracts.Page[contracts.Check]{}, err
+		return forge.Page[forge.Check]{}, err
 	}
 	statuses, _, err := readListing(ctx, f, f.statusListing(repo, commit), statusChecks(commit))
 	if err != nil {
-		return contracts.Page[contracts.Check]{}, err
+		return forge.Page[forge.Check]{}, err
 	}
 	return checksPage(append(runs, statuses...), offset, limit), nil
 }
 
-func checkOffset(cursor contracts.PageCursor) (int, error) {
+func checkOffset(cursor forge.PageCursor) (int, error) {
 	if cursor == "" {
 		return 0, nil
 	}
@@ -152,14 +153,14 @@ func checkOffset(cursor contracts.PageCursor) (int, error) {
 	return offset, nil
 }
 
-func checksPage(all []contracts.Check, offset, limit int) contracts.Page[contracts.Check] {
+func checksPage(all []forge.Check, offset, limit int) forge.Page[forge.Check] {
 	if offset >= len(all) {
-		return contracts.Page[contracts.Check]{}
+		return forge.Page[forge.Check]{}
 	}
 	end := min(offset+limit, len(all))
-	page := contracts.Page[contracts.Check]{Items: all[offset:end]}
+	page := forge.Page[forge.Check]{Items: all[offset:end]}
 	if end < len(all) {
-		page.Next = contracts.PageCursor(strconv.Itoa(end))
+		page.Next = forge.PageCursor(strconv.Itoa(end))
 	}
 	return page
 }
@@ -214,7 +215,7 @@ type statusWire struct {
 	TargetURL string `json:"target_url"`
 }
 
-func (r *checkRunWire) toCheck(repo contracts.ForgeRepoRef, commit contracts.CommitSHA) (contracts.Check, error) {
+func (r *checkRunWire) toCheck(repo forge.RepoRef, commit forge.CommitSHA) (forge.Check, error) {
 	facts := checkRunFacts{
 		name:        r.Name,
 		status:      strings.ToUpper(r.Status),
@@ -232,13 +233,13 @@ func (r *checkRunWire) toCheck(repo contracts.ForgeRepoRef, commit contracts.Com
 	return checkRunCheck(repo, commit, facts)
 }
 
-func checkRunChecks(repo contracts.ForgeRepoRef, commit contracts.CommitSHA) func(io.Reader) ([]contracts.Check, error) {
-	return func(body io.Reader) ([]contracts.Check, error) {
+func checkRunChecks(repo forge.RepoRef, commit forge.CommitSHA) func(io.Reader) ([]forge.Check, error) {
+	return func(body io.Reader) ([]forge.Check, error) {
 		var wire checkRunsWire
 		if err := decodeJSON(body, &wire); err != nil {
 			return nil, err
 		}
-		checks := make([]contracts.Check, 0, len(wire.CheckRuns))
+		checks := make([]forge.Check, 0, len(wire.CheckRuns))
 		for i := range wire.CheckRuns {
 			check, err := wire.CheckRuns[i].toCheck(repo, commit)
 			if err != nil {
@@ -250,13 +251,13 @@ func checkRunChecks(repo contracts.ForgeRepoRef, commit contracts.CommitSHA) fun
 	}
 }
 
-func statusChecks(commit contracts.CommitSHA) func(io.Reader) ([]contracts.Check, error) {
-	return func(body io.Reader) ([]contracts.Check, error) {
+func statusChecks(commit forge.CommitSHA) func(io.Reader) ([]forge.Check, error) {
+	return func(body io.Reader) ([]forge.Check, error) {
 		var wire combinedStatusWire
 		if err := decodeJSON(body, &wire); err != nil {
 			return nil, err
 		}
-		checks := make([]contracts.Check, 0, len(wire.Statuses))
+		checks := make([]forge.Check, 0, len(wire.Statuses))
 		for _, status := range wire.Statuses {
 			check, err := statusCheck(commit, status.Context, strings.ToUpper(status.State), status.TargetURL, status.ID)
 			if err != nil {
@@ -268,13 +269,13 @@ func statusChecks(commit contracts.CommitSHA) func(io.Reader) ([]contracts.Check
 	}
 }
 
-func (f *forge) checkRunsListing(repo contracts.ForgeRepoRef, commit contracts.CommitSHA) func(int) *url.URL {
+func (f *githubForge) checkRunsListing(repo forge.RepoRef, commit forge.CommitSHA) func(int) *url.URL {
 	return func(number int) *url.URL {
 		return f.pagedRepoURL(repo, url.Values{"filter": {"latest"}}, number, "commits", commit.String(), "check-runs")
 	}
 }
 
-func (f *forge) statusListing(repo contracts.ForgeRepoRef, commit contracts.CommitSHA) func(int) *url.URL {
+func (f *githubForge) statusListing(repo forge.RepoRef, commit forge.CommitSHA) func(int) *url.URL {
 	return func(number int) *url.URL {
 		return f.pagedRepoURL(repo, url.Values{}, number, "commits", commit.String(), "status")
 	}
@@ -286,7 +287,7 @@ type headChecks struct {
 	statuses listingState
 }
 
-func (f *forge) readHeadChecks(ctx context.Context, repo contracts.ForgeRepoRef, commit contracts.CommitSHA) (headChecks, error) {
+func (f *githubForge) readHeadChecks(ctx context.Context, repo forge.RepoRef, commit forge.CommitSHA) (headChecks, error) {
 	runs, runState, runErr := readListing(ctx, f, f.checkRunsListing(repo, commit), checkRunChecks(repo, commit))
 	statuses, statusState, statusErr := readListing(ctx, f, f.statusListing(repo, commit), statusChecks(commit))
 	if err := firstUnreadable(runErr, statusErr); err != nil {
@@ -296,7 +297,7 @@ func (f *forge) readHeadChecks(ctx context.Context, repo contracts.ForgeRepoRef,
 		return headChecks{state: contracts.ChecksUnknown, runs: runState, statuses: statusState}, nil
 	}
 	return headChecks{
-		state:    contracts.SummarizeChecks(append(runs, statuses...)),
+		state:    forge.SummarizeChecks(append(runs, statuses...)),
 		runs:     runState,
 		statuses: statusState,
 	}, nil

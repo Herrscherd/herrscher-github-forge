@@ -10,17 +10,18 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const otherHeadSHA = "fedcba9876543210fedcba9876543210fedcba98"
 
-func readPullSince(t *testing.T, fake *fakeGitHub, since contracts.Revision) (contracts.PullRequest, error) {
+func readPullSince(t *testing.T, fake *fakeGitHub, since forge.Revision) (forge.PullRequest, error) {
 	t.Helper()
 	f := newFakeForge(t, fake)
 	return f.PullRequest(t.Context(), mustPullRef(t, testRepo(t)), since)
 }
 
-func readFirstRevision(t *testing.T, fake *fakeGitHub) contracts.Revision {
+func readFirstRevision(t *testing.T, fake *fakeGitHub) forge.Revision {
 	t.Helper()
 	got, err := readPullWith(t, fake)
 	if err != nil {
@@ -34,8 +35,8 @@ func TestPullRequestNotModifiedWhenNothingChanged(t *testing.T) {
 	revision := readFirstRevision(t, fake)
 	fake.resetCalls()
 	_, err := readPullSince(t, fake, revision)
-	if !errors.Is(err, contracts.ErrForgeNotModified) {
-		t.Fatalf("err = %v, want ErrForgeNotModified", err)
+	if !errors.Is(err, forge.ErrNotModified) {
+		t.Fatalf("err = %v, want forge.ErrNotModified", err)
 	}
 	if got := fake.unconditionalCalls(); got != 0 {
 		t.Errorf("unconditional requests = %d, want 0", got)
@@ -131,7 +132,7 @@ func TestPullRequestRereadsWhenHeadSHAChanges(t *testing.T) {
 func TestPullRequestTreatsUnreadableRevisionAsAbsent(t *testing.T) {
 	fake := openFake(t)
 	valid := readFirstRevision(t, fake)
-	for _, since := range []contracts.Revision{"", "garbage", contracts.Revision(strings.Replace(string(valid), "v2", "v1", 1))} {
+	for _, since := range []forge.Revision{"", "garbage", forge.Revision(strings.Replace(string(valid), "v2", "v1", 1))} {
 		fake.resetCalls()
 		got, err := readPullSince(t, fake, since)
 		if err != nil {
@@ -176,7 +177,7 @@ func TestPullRequestRefusesRevisionWithUnknownFieldsAsAbsent(t *testing.T) {
 	fake := openFake(t)
 	valid := string(readFirstRevision(t, fake))
 	tampered := strings.Replace(valid, "reviews=", "reviewz=", 1)
-	if _, err := readPullSince(t, fake, contracts.Revision(tampered)); err != nil {
+	if _, err := readPullSince(t, fake, forge.Revision(tampered)); err != nil {
 		t.Fatalf("err = %v, want a full read", err)
 	}
 	if !errors.Is(parseRevisionError(t, tampered), errUnreadableRevision) {
@@ -186,7 +187,7 @@ func TestPullRequestRefusesRevisionWithUnknownFieldsAsAbsent(t *testing.T) {
 
 func parseRevisionError(t *testing.T, text string) error {
 	t.Helper()
-	_, err := parseRevision(contracts.Revision(text))
+	_, err := parseRevision(forge.Revision(text))
 	return err
 }
 
@@ -256,8 +257,8 @@ func TestPullRequestNotModifiedWhenSinglePageListsUnchanged(t *testing.T) {
 	fake.checkRuns = []map[string]any{checkRunFixture(1, "build", "completed", "success")}
 	revision := readFirstRevision(t, fake)
 	fake.resetCalls()
-	if _, err := readPullSince(t, fake, revision); !errors.Is(err, contracts.ErrForgeNotModified) {
-		t.Fatalf("err = %v, want ErrForgeNotModified for single-page listings", err)
+	if _, err := readPullSince(t, fake, revision); !errors.Is(err, forge.ErrNotModified) {
+		t.Fatalf("err = %v, want forge.ErrNotModified for single-page listings", err)
 	}
 }
 
@@ -368,7 +369,7 @@ func TestPullRequestCostWhenAListSpansPages(t *testing.T) {
 	}
 }
 
-func quotaRemaining(f *forge) int {
+func quotaRemaining(f *githubForge) int {
 	f.quota.mu.Lock()
 	defer f.quota.mu.Unlock()
 	return f.quota.remaining
@@ -383,9 +384,9 @@ func TestPullRequestReadsFullyWhenRevisionHasNoHead(t *testing.T) {
 		t.Fatal("the revision holds no head to remove")
 	}
 	f, conditional := newCountingForge(t, fake)
-	_, err := f.PullRequest(t.Context(), mustPullRef(t, testRepo(t)), contracts.Revision(headless))
-	if errors.Is(err, contracts.ErrForgeNotModified) {
-		t.Fatal("err = ErrForgeNotModified, want a full read: a revision without a head cannot prove the checks unchanged")
+	_, err := f.PullRequest(t.Context(), mustPullRef(t, testRepo(t)), forge.Revision(headless))
+	if errors.Is(err, forge.ErrNotModified) {
+		t.Fatal("err = forge.ErrNotModified, want a full read: a revision without a head cannot prove the checks unchanged")
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -408,8 +409,8 @@ func TestPullRequestAtRestCostsFourNotModifiedProbesAndNoQuota(t *testing.T) {
 	before := quotaRemaining(f)
 	fake.resetCalls()
 	_, err = f.PullRequest(t.Context(), ref, first.Revision)
-	if !errors.Is(err, contracts.ErrForgeNotModified) {
-		t.Fatalf("err = %v, want ErrForgeNotModified for a single-page listing that answers 304 without Link", err)
+	if !errors.Is(err, forge.ErrNotModified) {
+		t.Fatalf("err = %v, want forge.ErrNotModified for a single-page listing that answers 304 without Link", err)
 	}
 	calls := fake.snapshot()
 	if len(calls) != 4 {
@@ -425,7 +426,7 @@ func TestPullRequestAtRestCostsFourNotModifiedProbesAndNoQuota(t *testing.T) {
 	}
 }
 
-func newCountingForge(tb testing.TB, fake *fakeGitHub) (*forge, *atomic.Int32) {
+func newCountingForge(tb testing.TB, fake *fakeGitHub) (*githubForge, *atomic.Int32) {
 	tb.Helper()
 	var conditional atomic.Int32
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -454,8 +455,8 @@ func TestPullRequestReadsInFullWhenFirstPageIsFullAtAnotherPageSize(t *testing.T
 	}
 	conditional.Store(0)
 	_, err = f.PullRequest(t.Context(), ref, first.Revision)
-	if errors.Is(err, contracts.ErrForgeNotModified) {
-		t.Fatal("err = ErrForgeNotModified: a first page of 2 items is full at page size 2, so the 304 proves nothing")
+	if errors.Is(err, forge.ErrNotModified) {
+		t.Fatal("err = forge.ErrNotModified: a first page of 2 items is full at page size 2, so the 304 proves nothing")
 	}
 	if err != nil {
 		t.Fatal(err)

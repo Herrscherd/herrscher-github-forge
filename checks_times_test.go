@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 func TestChecksCarryTheStartAndTheCompletionOfACheckRun(t *testing.T) {
@@ -19,7 +19,7 @@ func TestChecksCarryTheStartAndTheCompletionOfACheckRun(t *testing.T) {
 	fake.checkRuns = []map[string]any{build, deploy}
 	fake.statuses = []map[string]any{statusFixture("ci/ok", "success")}
 	f := newFakeForge(t, fake)
-	page, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{})
+	page, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}

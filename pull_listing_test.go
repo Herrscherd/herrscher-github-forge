@@ -12,6 +12,7 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 	"github.com/Herrscherd/herrscher-contracts/forgetest"
 )
 
@@ -78,7 +79,7 @@ func checkRollup(hasNext bool, contexts ...map[string]any) map[string]any {
 	}}
 }
 
-func openPullNumbers(items []contracts.PullRequestSummary) []int {
+func openPullNumbers(items []forge.PullRequestSummary) []int {
 	numbers := make([]int, 0, len(items))
 	for index := range items {
 		numbers = append(numbers, items[index].Ref().Number())
@@ -94,7 +95,7 @@ func TestPullRequestsMapsEachFieldOfAFullPage(t *testing.T) {
 	second["isDraft"] = true
 	var seen sentGraphQL
 	f, _ := newTestForge(t, graphQLHandler(t, &seen, openPullsData(t, false, "", first, second)))
-	page, err := f.PullRequests(t.Context(), testRepo(t), contracts.PullRequestQuery{}, contracts.PageRequest{})
+	page, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,14 +143,14 @@ func TestPullRequestsFollowsEveryPage(t *testing.T) {
 	})
 	f, _ := newTestForge(t, mux)
 	repo := testRepo(t)
-	first, err := f.PullRequests(t.Context(), repo, contracts.PullRequestQuery{}, contracts.PageRequest{Limit: 2})
+	first, err := f.PullRequests(t.Context(), repo, forge.PullRequestQuery{}, forge.PageRequest{Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := openPullNumbers(first.Items); !slices.Equal(got, []int{1, 2}) || first.Next != "c1" {
 		t.Fatalf("first page = %v next %q, want [1 2] next c1", got, first.Next)
 	}
-	second, err := f.PullRequests(t.Context(), repo, contracts.PullRequestQuery{}, contracts.PageRequest{Cursor: first.Next, Limit: 2})
+	second, err := f.PullRequests(t.Context(), repo, forge.PullRequestQuery{}, forge.PageRequest{Cursor: first.Next, Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +164,7 @@ func TestPullRequestsFollowsEveryPage(t *testing.T) {
 
 func TestPullRequestsOfAnEmptyRepositoryIsAnEmptyPage(t *testing.T) {
 	f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "")))
-	page, err := f.PullRequests(t.Context(), testRepo(t), contracts.PullRequestQuery{}, contracts.PageRequest{})
+	page, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +176,7 @@ func TestPullRequestsOfAnEmptyRepositoryIsAnEmptyPage(t *testing.T) {
 func TestPullRequestsAsksOnlyForOpenPullRequestsByDefault(t *testing.T) {
 	var seen sentGraphQL
 	f, _ := newTestForge(t, graphQLHandler(t, &seen, openPullsData(t, false, "", openPullNode(4, "open one", "d"))))
-	page, err := f.PullRequests(t.Context(), testRepo(t), contracts.PullRequestQuery{}, contracts.PageRequest{})
+	page, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,8 +200,8 @@ func TestPullRequestsSendsEveryRequestedStateInOneCall(t *testing.T) {
 		calls.Add(1)
 		handler.ServeHTTP(w, r)
 	}))
-	query := contracts.PullRequestQuery{States: []contracts.PullRequestState{contracts.PullRequestMerged, contracts.PullRequestClosed, contracts.PullRequestOpen}}
-	page, err := f.PullRequests(t.Context(), testRepo(t), query, contracts.PageRequest{})
+	query := forge.PullRequestQuery{States: []contracts.PullRequestState{contracts.PullRequestMerged, contracts.PullRequestClosed, contracts.PullRequestOpen}}
+	page, err := f.PullRequests(t.Context(), testRepo(t), query, forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,8 +226,8 @@ func TestPullRequestsReadsNoChecksForAListingThatIsNotOpenOnly(t *testing.T) {
 	node := pullNodeInState(1, "MERGED")
 	delete(node, "commits")
 	f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "", node)))
-	query := contracts.PullRequestQuery{States: []contracts.PullRequestState{contracts.PullRequestMerged}}
-	page, err := f.PullRequests(t.Context(), testRepo(t), query, contracts.PageRequest{})
+	query := forge.PullRequestQuery{States: []contracts.PullRequestState{contracts.PullRequestMerged}}
+	page, err := f.PullRequests(t.Context(), testRepo(t), query, forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,8 +239,8 @@ func TestPullRequestsReadsNoChecksForAListingThatIsNotOpenOnly(t *testing.T) {
 func TestPullRequestsRefusesAnUndeclaredStateWithoutSending(t *testing.T) {
 	var calls atomic.Int32
 	f, _ := newTestForge(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
-	query := contracts.PullRequestQuery{States: []contracts.PullRequestState{0}}
-	if _, err := f.PullRequests(t.Context(), testRepo(t), query, contracts.PageRequest{}); !errors.Is(err, contracts.ErrInvalidPullRequestQuery) {
+	query := forge.PullRequestQuery{States: []contracts.PullRequestState{0}}
+	if _, err := f.PullRequests(t.Context(), testRepo(t), query, forge.PageRequest{}); !errors.Is(err, forge.ErrInvalidPullRequestQuery) {
 		t.Fatalf("err = %v, want ErrInvalidPullRequestQuery", err)
 	}
 	if calls.Load() != 0 {
@@ -249,14 +250,14 @@ func TestPullRequestsRefusesAnUndeclaredStateWithoutSending(t *testing.T) {
 
 func TestPullRequestsRefusesAStateTheForgeDoesNotKnow(t *testing.T) {
 	f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "", pullNodeInState(1, "DRAFT"))))
-	if _, err := f.PullRequests(t.Context(), testRepo(t), contracts.PullRequestQuery{}, contracts.PageRequest{}); !errors.Is(err, errUnexpectedValue) {
+	if _, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{}); !errors.Is(err, errUnexpectedValue) {
 		t.Fatalf("err = %v, want errUnexpectedValue for a state the forge does not name", err)
 	}
 }
 
 func TestPullRequestsMapsTheStateOfEachPullRequest(t *testing.T) {
 	f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "", pullNodeInState(1, "OPEN"), pullNodeInState(2, "CLOSED"), pullNodeInState(3, "MERGED"))))
-	page, err := f.PullRequests(t.Context(), testRepo(t), contracts.PullRequestQuery{}, contracts.PageRequest{})
+	page, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +312,7 @@ func TestPullRequestsReadsTheChecksOfTheLastCommit(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "", test.node)))
-			page, err := f.PullRequests(t.Context(), testRepo(t), contracts.PullRequestQuery{}, contracts.PageRequest{})
+			page, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -327,7 +328,7 @@ func TestPullRequestsOfAHeadWithMoreContextsThanOnePageIsUnknown(t *testing.T) {
 		"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS",
 	}))
 	f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "", node)))
-	page, err := f.PullRequests(t.Context(), testRepo(t), contracts.PullRequestQuery{}, contracts.PageRequest{})
+	page, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,15 +343,15 @@ func TestPullRequestsMapsNotFound(t *testing.T) {
 		writeJSON(t, w, http.StatusNotFound, map[string]string{"message": "Not Found"})
 	})
 	f, _ := newTestForge(t, mux)
-	if _, err := f.PullRequests(t.Context(), testRepo(t), contracts.PullRequestQuery{}, contracts.PageRequest{}); !errors.Is(err, contracts.ErrForgeNotFound) {
-		t.Fatalf("err = %v, want ErrForgeNotFound", err)
+	if _, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{}); !errors.Is(err, forge.ErrNotFound) {
+		t.Fatalf("err = %v, want forge.ErrNotFound", err)
 	}
 }
 
 func TestPullRequestsMapsAMissingRepository(t *testing.T) {
 	f, _ := newTestForge(t, graphQLHandler(t, nil, json.RawMessage(`{"repository":null}`)))
-	if _, err := f.PullRequests(t.Context(), testRepo(t), contracts.PullRequestQuery{}, contracts.PageRequest{}); !errors.Is(err, contracts.ErrForgeNotFound) {
-		t.Fatalf("err = %v, want ErrForgeNotFound", err)
+	if _, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{}); !errors.Is(err, forge.ErrNotFound) {
+		t.Fatalf("err = %v, want forge.ErrNotFound", err)
 	}
 }
 
@@ -364,9 +365,9 @@ func TestPullRequestsMapsThrottledForbidden(t *testing.T) {
 		writeJSON(t, w, http.StatusForbidden, map[string]string{"message": "API rate limit exceeded"})
 	})
 	f, _ := newTestForge(t, mux)
-	var limited *contracts.ForgeRateLimitedError
-	if _, err := f.PullRequests(t.Context(), testRepo(t), contracts.PullRequestQuery{}, contracts.PageRequest{}); !errors.As(err, &limited) {
-		t.Fatalf("err = %v, want ForgeRateLimitedError", err)
+	var limited *forge.RateLimitedError
+	if _, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{}); !errors.As(err, &limited) {
+		t.Fatalf("err = %v, want forge.RateLimitedError", err)
 	}
 }
 
@@ -376,8 +377,8 @@ func TestPullRequestsMapsForbiddenWithoutThrottle(t *testing.T) {
 		writeJSON(t, w, http.StatusForbidden, map[string]string{"message": "Resource not accessible by integration"})
 	})
 	f, _ := newTestForge(t, mux)
-	if _, err := f.PullRequests(t.Context(), testRepo(t), contracts.PullRequestQuery{}, contracts.PageRequest{}); !errors.Is(err, contracts.ErrForgeForbidden) {
-		t.Fatalf("err = %v, want ErrForgeForbidden", err)
+	if _, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{}); !errors.Is(err, forge.ErrForbidden) {
+		t.Fatalf("err = %v, want forge.ErrForbidden", err)
 	}
 }
 
@@ -385,8 +386,8 @@ func TestPullRequestsRefusesAForeignHostWithoutSending(t *testing.T) {
 	var calls atomic.Int32
 	f, _ := newTestForge(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
 	foreign := mustRepo(t, "gitlab.example.com/acme/widgets")
-	if _, err := f.PullRequests(t.Context(), foreign, contracts.PullRequestQuery{}, contracts.PageRequest{}); !errors.Is(err, contracts.ErrForgeWrongHost) {
-		t.Fatalf("err = %v, want ErrForgeWrongHost", err)
+	if _, err := f.PullRequests(t.Context(), foreign, forge.PullRequestQuery{}, forge.PageRequest{}); !errors.Is(err, forge.ErrWrongHost) {
+		t.Fatalf("err = %v, want forge.ErrWrongHost", err)
 	}
 	if calls.Load() != 0 {
 		t.Error("a request was sent for a foreign host")
@@ -396,8 +397,8 @@ func TestPullRequestsRefusesAForeignHostWithoutSending(t *testing.T) {
 func TestPullRequestsRefusesAnInvalidPageLimit(t *testing.T) {
 	var calls atomic.Int32
 	f, _ := newTestForge(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
-	for _, limit := range []int{-1, contracts.MaxPageLimit + 1} {
-		if _, err := f.PullRequests(t.Context(), testRepo(t), contracts.PullRequestQuery{}, contracts.PageRequest{Limit: limit}); !errors.Is(err, contracts.ErrInvalidPageLimit) {
+	for _, limit := range []int{-1, forge.MaxPageLimit + 1} {
+		if _, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{Limit: limit}); !errors.Is(err, forge.ErrInvalidPageLimit) {
 			t.Errorf("limit %d: err = %v, want ErrInvalidPageLimit", limit, err)
 		}
 	}
@@ -408,7 +409,7 @@ func TestPullRequestsRefusesAnInvalidPageLimit(t *testing.T) {
 
 func TestPullRequestsRefusesAnEmptyHeadBranch(t *testing.T) {
 	f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "", openPullNode(9, "bad head", ""))))
-	if _, err := f.PullRequests(t.Context(), testRepo(t), contracts.PullRequestQuery{}, contracts.PageRequest{}); !errors.Is(err, contracts.ErrInvalidRef) {
+	if _, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{}); !errors.Is(err, forge.ErrInvalidRef) {
 		t.Fatalf("err = %v, want ErrInvalidRef for an empty head branch", err)
 	}
 }
@@ -423,7 +424,7 @@ func TestPullRequestsWithAnUnknownCheckKeepsTheOtherPulls(t *testing.T) {
 	unknown := openPullNodeWithRollup(1, "unknown", "a", checkRollup(false, map[string]any{"__typename": "Mystery"}))
 	known := openPullNodeWithRollup(2, "known", "b", checkRollup(false, map[string]any{"__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS"}))
 	f, _ := newTestForge(t, graphQLHandler(t, nil, openPullsData(t, false, "", unknown, known)))
-	page, err := f.PullRequests(t.Context(), testRepo(t), contracts.PullRequestQuery{}, contracts.PageRequest{})
+	page, err := f.PullRequests(t.Context(), testRepo(t), forge.PullRequestQuery{}, forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
 const (
@@ -23,13 +25,13 @@ const (
 )
 
 func init() {
-	contracts.Register(pluginDeclaration())
+	plugin.Register(pluginDeclaration())
 }
 
-func pluginDeclaration() contracts.Plugin {
-	return contracts.Plugin{
+func pluginDeclaration() plugin.Plugin {
+	return plugin.Plugin{
 		Manifest: manifest(),
-		Forge: func(_ context.Context, _ contracts.PluginConfig, host contracts.ForgeHost, creds contracts.ForgeCredentials) (contracts.Forge, error) {
+		Forge: func(_ context.Context, _ contracts.PluginConfig, host contracts.ForgeHost, creds forge.Credentials) (forge.Forge, error) {
 			return newForgeFor(host, creds)
 		},
 		ForgeDeclaration: declaration(),
@@ -40,12 +42,12 @@ func pluginDeclaration() contracts.Plugin {
 	}
 }
 
-func declaration() *contracts.ForgeDeclaration {
-	return &contracts.ForgeDeclaration{Name: forgeName, IdentityKey: identityKey, Webhook: issueWebhook()}
+func declaration() *forge.Declaration {
+	return &forge.Declaration{Name: forgeName, IdentityKey: identityKey, Webhook: issueWebhook()}
 }
 
-func secretShapes() []contracts.SecretShape {
-	return []contracts.SecretShape{
+func secretShapes() []plugin.SecretShape {
+	return []plugin.SecretShape{
 		{Prefix: "ghp_"},
 		{Prefix: "gho_"},
 		{Prefix: "ghu_"},
@@ -75,7 +77,7 @@ func newPluginClient() *http.Client {
 	return &http.Client{Transport: newTransport()}
 }
 
-func newForgeFor(host contracts.ForgeHost, creds contracts.ForgeCredentials) (contracts.Forge, error) {
+func newForgeFor(host contracts.ForgeHost, creds forge.Credentials) (forge.Forge, error) {
 	if host == (contracts.ForgeHost{}) {
 		return nil, contracts.ErrInvalidForgeHost
 	}

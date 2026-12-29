@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 	"github.com/Herrscherd/herrscher-contracts/forgetest"
 )
 
@@ -91,13 +91,13 @@ func (c *compareRecorder) lastSpec() string {
 	return c.specs[len(c.specs)-1]
 }
 
-func commitsForge(t *testing.T, recorder *compareRecorder) *forge {
+func commitsForge(t *testing.T, recorder *compareRecorder) *githubForge {
 	t.Helper()
 	f, _ := newTestForge(t, recorder.handler())
 	return f
 }
 
-func commitPageSHAs(items []contracts.PullRequestCommit) []string {
+func commitPageSHAs(items []forge.PullRequestCommit) []string {
 	shas := make([]string, 0, len(items))
 	for _, item := range items {
 		shas = append(shas, item.SHA().String())
@@ -124,7 +124,7 @@ func TestPullRequestCommitsListsEveryPageOldestFirst(t *testing.T) {
 	recorder := threeCommitRecorder(t)
 	f := commitsForge(t, recorder)
 	ref := mustPullRef(t, testRepo(t))
-	first, err := f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Limit: 2})
+	first, err := f.PullRequestCommits(t.Context(), ref, forge.PageRequest{Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestPullRequestCommitsListsEveryPageOldestFirst(t *testing.T) {
 	if !first.Items[1].Date().IsZero() {
 		t.Errorf("date = %v, want the zero instant for a commit with no date", first.Items[1].Date())
 	}
-	second, err := f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Cursor: first.Next, Limit: 2})
+	second, err := f.PullRequestCommits(t.Context(), ref, forge.PageRequest{Cursor: first.Next, Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,13 +161,13 @@ func TestPullRequestCommitsKeepsTheHeadOfTheCursorWhenTheHeadMoves(t *testing.T)
 	recorder := threeCommitRecorder(t)
 	f := commitsForge(t, recorder)
 	ref := mustPullRef(t, testRepo(t))
-	first, err := f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Limit: 2})
+	first, err := f.PullRequestCommits(t.Context(), ref, forge.PageRequest{Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
 	moved := commitMovedSHA
 	recorder.head.Store(&moved)
-	second, err := f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Cursor: first.Next})
+	second, err := f.PullRequestCommits(t.Context(), ref, forge.PageRequest{Cursor: first.Next})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestPullRequestCommitsKeepsTheHeadOfTheCursorWhenTheHeadMoves(t *testing.T)
 func TestPullRequestCommitsComparesTheShasNotTheBranchNames(t *testing.T) {
 	recorder := threeCommitRecorder(t)
 	f := commitsForge(t, recorder)
-	if _, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{Limit: 2}); err != nil {
+	if _, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{Limit: 2}); err != nil {
 		t.Fatal(err)
 	}
 	if spec := recorder.lastSpec(); strings.Contains(spec, "feat") || strings.Contains(spec, "main") {
@@ -198,7 +198,7 @@ func TestPullRequestCommitsRefusesACountBelowTheTotal(t *testing.T) {
 	recorder.total = 3
 	recorder.pages = map[string][]map[string]any{"1": {commitFixture(commitOneSHA, "One", "Ada", commitDate)}}
 	f := commitsForge(t, recorder)
-	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{})
+	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{})
 	if !errors.Is(err, errCommitListingIncomplete) {
 		t.Errorf("error = %v, want errCommitListingIncomplete rather than a truncated list", err)
 	}
@@ -212,7 +212,7 @@ func TestPullRequestCommitsRefusesMoreCommitsThanTheTotal(t *testing.T) {
 		commitFixture(commitTwoSHA, "Two", "Ada", commitDate),
 	}}
 	f := commitsForge(t, recorder)
-	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{})
+	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{})
 	if !errors.Is(err, errCommitListingIncomplete) {
 		t.Errorf("error = %v, want errCommitListingIncomplete", err)
 	}
@@ -227,7 +227,7 @@ func TestPullRequestCommitsRefusesMoreCommitsThanTheTotalAcrossPages(t *testing.
 	}}
 	recorder.links["1"] = `<https://api.github.com/repos/acme/widgets/compare/x?page=2>; rel="next"`
 	f := commitsForge(t, recorder)
-	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{})
+	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{})
 	if !errors.Is(err, errCommitListingIncomplete) {
 		t.Errorf("error = %v, want errCommitListingIncomplete when a page overshoots the count", err)
 	}
@@ -239,7 +239,7 @@ func TestPullRequestCommitsRefusesAPageThatNamesANextWithoutCommits(t *testing.T
 	recorder.pages = map[string][]map[string]any{"1": {}}
 	recorder.links["1"] = `<https://api.github.com/repos/acme/widgets/compare/x?page=2>; rel="next"`
 	f := commitsForge(t, recorder)
-	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{})
+	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{})
 	if !errors.Is(err, errCommitListingIncomplete) {
 		t.Errorf("error = %v, want errCommitListingIncomplete for a page that makes no progress", err)
 	}
@@ -249,7 +249,7 @@ func TestPullRequestCommitsOfAnEmptyComparisonIsEmpty(t *testing.T) {
 	recorder := newCompareRecorder(t)
 	recorder.pages = map[string][]map[string]any{"1": {}}
 	f := commitsForge(t, recorder)
-	page, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{})
+	page, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,12 +262,12 @@ func TestPullRequestCommitsRefusesALimitBelowTheCursorsPageSize(t *testing.T) {
 	recorder := threeCommitRecorder(t)
 	f := commitsForge(t, recorder)
 	ref := mustPullRef(t, testRepo(t))
-	first, err := f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Limit: 2})
+	first, err := f.PullRequestCommits(t.Context(), ref, forge.PageRequest{Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
 	before := len(recorder.specs)
-	_, err = f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Cursor: first.Next, Limit: 1})
+	_, err = f.PullRequestCommits(t.Context(), ref, forge.PageRequest{Cursor: first.Next, Limit: 1})
 	if !errors.Is(err, errInvalidCursor) {
 		t.Errorf("error = %v, want errInvalidCursor for a limit under the cursor's page size", err)
 	}
@@ -280,11 +280,11 @@ func TestPullRequestCommitsKeepsThePageSizeOfTheCursorForALargerLimit(t *testing
 	recorder := threeCommitRecorder(t)
 	f := commitsForge(t, recorder)
 	ref := mustPullRef(t, testRepo(t))
-	first, err := f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Limit: 2})
+	first, err := f.PullRequestCommits(t.Context(), ref, forge.PageRequest{Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Cursor: first.Next, Limit: 5})
+	second, err := f.PullRequestCommits(t.Context(), ref, forge.PageRequest{Cursor: first.Next, Limit: 5})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,21 +299,21 @@ func TestPullRequestCommitsKeepsThePageSizeOfTheCursorForALargerLimit(t *testing
 func TestPullRequestCommitsRefusesACursorOfAnotherPullRequestOrRepository(t *testing.T) {
 	recorder := threeCommitRecorder(t)
 	f := commitsForge(t, recorder)
-	first, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{Limit: 2})
+	first, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherPull, err := contracts.NewPullRequestRef(testRepo(t), testPullNumber+1)
+	otherPull, err := forge.NewPullRequestRef(testRepo(t), testPullNumber+1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherRepoPull, err := contracts.NewPullRequestRef(mustRepo(t, "github.com/acme/gadgets"), testPullNumber)
+	otherRepoPull, err := forge.NewPullRequestRef(mustRepo(t, "github.com/acme/gadgets"), testPullNumber)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, ref := range map[string]contracts.PullRequestRef{"another pull request": otherPull, "another repository": otherRepoPull} {
+	for name, ref := range map[string]forge.PullRequestRef{"another pull request": otherPull, "another repository": otherRepoPull} {
 		before := len(recorder.specs)
-		_, err := f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Cursor: first.Next, Limit: 2})
+		_, err := f.PullRequestCommits(t.Context(), ref, forge.PageRequest{Cursor: first.Next, Limit: 2})
 		if !errors.Is(err, errInvalidCursor) {
 			t.Errorf("%s: error = %v, want errInvalidCursor", name, err)
 		}
@@ -329,7 +329,7 @@ func TestPullRequestCommitsRefusesTheCompareCapOnTheFirstPage(t *testing.T) {
 	recorder.pages = map[string][]map[string]any{"1": {commitFixture(commitOneSHA, "First line", "Ada", commitDate)}}
 	recorder.links["1"] = `<https://api.github.com/repos/acme/widgets/compare/x?page=2>; rel="next"`
 	f := commitsForge(t, recorder)
-	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{Limit: 100})
+	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{Limit: 100})
 	if !errors.Is(err, errCommitListingCapped) {
 		t.Errorf("error = %v, want errCommitListingCapped at the cap", err)
 	}
@@ -357,9 +357,9 @@ func TestPullRequestCommitsListsEveryCommitBelowTheCompareCap(t *testing.T) {
 	f := commitsForge(t, recorder)
 	ref := mustPullRef(t, testRepo(t))
 	listed := 0
-	cursor := contracts.PageCursor("")
+	cursor := forge.PageCursor("")
 	for {
-		page, err := f.PullRequestCommits(t.Context(), ref, contracts.PageRequest{Cursor: cursor, Limit: 100})
+		page, err := f.PullRequestCommits(t.Context(), ref, forge.PageRequest{Cursor: cursor, Limit: 100})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -380,18 +380,18 @@ func TestPullRequestCommitsRefusesASeenCountThatOverflows(t *testing.T) {
 	recorder.pages = map[string][]map[string]any{"1": {commitFixture(commitOneSHA, "First line", "Ada", commitDate)}}
 	recorder.links["1"] = `<https://api.github.com/repos/acme/widgets/compare/x?page=2>; rel="next"`
 	f := commitsForge(t, recorder)
-	cursor := contracts.PageCursor(fmt.Sprintf("acme/widgets:%d:%s:%s:2:1:%d", testPullNumber, commitBaseSHA, commitHeadSHA, math.MaxInt))
-	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{Cursor: cursor, Limit: 2})
+	cursor := forge.PageCursor(fmt.Sprintf("acme/widgets:%d:%s:%s:2:1:%d", testPullNumber, commitBaseSHA, commitHeadSHA, math.MaxInt))
+	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{Cursor: cursor, Limit: 2})
 	if !errors.Is(err, errCommitListingIncomplete) {
 		t.Errorf("error = %v, want errCommitListingIncomplete when seen is at the largest int", err)
 	}
 }
 
 func TestPullRequestCommitsRefusesAMalformedCursorWithoutRequest(t *testing.T) {
-	for _, cursor := range []contracts.PageCursor{"junk", "a:b:c:d:e", contracts.PageCursor(commitBaseSHA + ":" + commitHeadSHA + ":0:1:0")} {
+	for _, cursor := range []forge.PageCursor{"junk", "a:b:c:d:e", forge.PageCursor(commitBaseSHA + ":" + commitHeadSHA + ":0:1:0")} {
 		recorder := threeCommitRecorder(t)
 		f := commitsForge(t, recorder)
-		_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{Cursor: cursor})
+		_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{Cursor: cursor})
 		if !errors.Is(err, errInvalidCursor) {
 			t.Errorf("cursor %q: error = %v, want errInvalidCursor", cursor, err)
 		}
@@ -404,9 +404,9 @@ func TestPullRequestCommitsRefusesAMalformedCursorWithoutRequest(t *testing.T) {
 func TestPullRequestCommitsRefusesAnInvalidPageLimitWithoutRequest(t *testing.T) {
 	recorder := threeCommitRecorder(t)
 	f := commitsForge(t, recorder)
-	for _, limit := range []int{-1, contracts.MaxPageLimit + 1} {
-		_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{Limit: limit})
-		if !errors.Is(err, contracts.ErrInvalidPageLimit) {
+	for _, limit := range []int{-1, forge.MaxPageLimit + 1} {
+		_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{Limit: limit})
+		if !errors.Is(err, forge.ErrInvalidPageLimit) {
 			t.Errorf("limit %d: error = %v, want ErrInvalidPageLimit", limit, err)
 		}
 	}
@@ -421,9 +421,9 @@ func TestPullRequestCommitsPropagatesANotFoundPullRequest(t *testing.T) {
 		writeJSON(t, w, http.StatusNotFound, map[string]any{"message": "Not Found"})
 	})
 	f, _ := newTestForge(t, mux)
-	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{})
-	if !errors.Is(err, contracts.ErrForgeNotFound) {
-		t.Errorf("error = %v, want ErrForgeNotFound", err)
+	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{})
+	if !errors.Is(err, forge.ErrNotFound) {
+		t.Errorf("error = %v, want forge.ErrNotFound", err)
 	}
 }
 
@@ -432,8 +432,8 @@ func TestPullRequestCommitsRefusesAnUnreadableCommitSHA(t *testing.T) {
 	recorder.total = 1
 	recorder.pages = map[string][]map[string]any{"1": {commitFixture("not-a-sha", "One", "Ada", commitDate)}}
 	f := commitsForge(t, recorder)
-	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{})
-	if !errors.Is(err, contracts.ErrInvalidCommitSHA) {
+	_, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{})
+	if !errors.Is(err, forge.ErrInvalidCommitSHA) {
 		t.Errorf("error = %v, want ErrInvalidCommitSHA", err)
 	}
 }
@@ -461,11 +461,11 @@ func TestPullRequestCommitsListsTwoPagesOnceEach(t *testing.T) {
 	}
 	recorder.links["1"] = `<https://api.github.com/repos/acme/widgets/compare/x?page=2>; rel="next"`
 	f := commitsForge(t, recorder)
-	first, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{})
+	first, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{Cursor: first.Next})
+	second, err := f.PullRequestCommits(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{Cursor: first.Next})
 	if err != nil {
 		t.Fatal(err)
 	}

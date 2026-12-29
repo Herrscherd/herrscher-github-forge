@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const testRateLimit = 5000
@@ -26,9 +26,9 @@ func TestQuotaRefusesWhenBelowTenPercentBeforeReset(t *testing.T) {
 	var q quota
 	reset := testNow().Add(time.Hour)
 	q.observe(rateHeader(499, reset))
-	var limited *contracts.ForgeRateLimitedError
+	var limited *forge.RateLimitedError
 	if err := q.refusal(testNow()); !errors.As(err, &limited) {
-		t.Fatalf("refusal = %v, want ForgeRateLimitedError", err)
+		t.Fatalf("refusal = %v, want forge.RateLimitedError", err)
 	}
 	if !limited.Reset.Equal(reset) {
 		t.Errorf("reset = %v, want %v", limited.Reset, reset)
@@ -75,9 +75,9 @@ func TestQuotaRefusalSkipsTheRequest(t *testing.T) {
 	if _, err := f.Connection(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	var limited *contracts.ForgeRateLimitedError
+	var limited *forge.RateLimitedError
 	if _, err := f.Connection(t.Context()); !errors.As(err, &limited) {
-		t.Fatalf("second call err = %v, want ForgeRateLimitedError", err)
+		t.Fatalf("second call err = %v, want forge.RateLimitedError", err)
 	}
 	if got := calls.Load(); got != 1 {
 		t.Errorf("server saw %d requests, want 1: the refused call must not be sent", got)
@@ -125,9 +125,9 @@ func TestQuotaKeepsLowerRemainingWithinOneWindow(t *testing.T) {
 	reset := testNow().Add(time.Hour)
 	q.observe(rateHeader(499, reset))
 	q.observe(rateHeader(4000, reset))
-	var limited *contracts.ForgeRateLimitedError
+	var limited *forge.RateLimitedError
 	if err := q.refusal(testNow()); !errors.As(err, &limited) {
-		t.Fatalf("refusal after a late, higher count in the same window = %v, want ForgeRateLimitedError", err)
+		t.Fatalf("refusal after a late, higher count in the same window = %v, want forge.RateLimitedError", err)
 	}
 }
 
@@ -136,9 +136,9 @@ func TestQuotaTakesLowerCountOfSameWindowWhenItArrivesLast(t *testing.T) {
 	reset := testNow().Add(time.Hour)
 	q.observe(rateHeader(4000, reset))
 	q.observe(rateHeader(499, reset))
-	var limited *contracts.ForgeRateLimitedError
+	var limited *forge.RateLimitedError
 	if err := q.refusal(testNow()); !errors.As(err, &limited) {
-		t.Fatalf("refusal after a lower count in the same window = %v, want ForgeRateLimitedError", err)
+		t.Fatalf("refusal after a lower count in the same window = %v, want forge.RateLimitedError", err)
 	}
 }
 
@@ -194,9 +194,9 @@ func TestQuotaConcurrentObserversKeepNewestWindowAndLowestCount(t *testing.T) {
 	if !q.reset.Equal(newest) || q.remaining != 499 {
 		t.Fatalf("quota = reset %v remaining %d, want reset %v remaining 499", q.reset, q.remaining, newest)
 	}
-	var limited *contracts.ForgeRateLimitedError
+	var limited *forge.RateLimitedError
 	if err := q.refusal(base); !errors.As(err, &limited) || !limited.Reset.Equal(newest) {
-		t.Errorf("refusal = %v, want ForgeRateLimitedError resetting at %v", err, newest)
+		t.Errorf("refusal = %v, want forge.RateLimitedError resetting at %v", err, newest)
 	}
 }
 
@@ -212,9 +212,9 @@ func observeWindowsAndRefuse(t *testing.T, q *quota, base time.Time, worker int)
 
 func assertRateLimitOrNoRefusal(t *testing.T, err error) {
 	t.Helper()
-	var limited *contracts.ForgeRateLimitedError
+	var limited *forge.RateLimitedError
 	if err != nil && !errors.As(err, &limited) {
-		t.Errorf("refusal during observation = %v, want ForgeRateLimitedError or nil", err)
+		t.Errorf("refusal during observation = %v, want forge.RateLimitedError or nil", err)
 	}
 }
 
@@ -242,8 +242,8 @@ func TestQuotaObservesCoreResponses(t *testing.T) {
 	header := rateHeader(1, testNow().Add(time.Hour))
 	header.Set(headerRateResource, "core")
 	q.observe(header)
-	var limited *contracts.ForgeRateLimitedError
+	var limited *forge.RateLimitedError
 	if err := q.refusal(testNow()); !errors.As(err, &limited) {
-		t.Fatalf("refusal = %v, want ForgeRateLimitedError from a core response", err)
+		t.Fatalf("refusal = %v, want forge.RateLimitedError from a core response", err)
 	}
 }

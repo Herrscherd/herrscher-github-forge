@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const pendingReview = "PENDING"
@@ -39,13 +39,13 @@ func decodeReviews(body io.Reader) ([]reviewWire, error) {
 	return reviews, nil
 }
 
-func (f *forge) reviewsListing(ref contracts.PullRequestRef) func(int) *url.URL {
+func (f *githubForge) reviewsListing(ref forge.PullRequestRef) func(int) *url.URL {
 	return func(number int) *url.URL {
 		return f.pagedRepoURL(ref.Repo(), url.Values{}, number, "pulls", strconv.Itoa(ref.Number()), "reviews")
 	}
 }
 
-func (f *forge) readReviews(ctx context.Context, ref contracts.PullRequestRef) (contracts.ReviewID, listingState, error) {
+func (f *githubForge) readReviews(ctx context.Context, ref forge.PullRequestRef) (forge.ReviewID, listingState, error) {
 	reviews, state, err := readListing(ctx, f, f.reviewsListing(ref), decodeReviews)
 	if degraded(err) {
 		return "", listingState{}, nil
@@ -56,7 +56,7 @@ func (f *forge) readReviews(ctx context.Context, ref contracts.PullRequestRef) (
 	return latestReview(reviews), state, nil
 }
 
-func latestReview(reviews []reviewWire) contracts.ReviewID {
+func latestReview(reviews []reviewWire) forge.ReviewID {
 	var latest reviewWire
 	found := false
 	for _, review := range reviews {
@@ -67,5 +67,5 @@ func latestReview(reviews []reviewWire) contracts.ReviewID {
 	if !found {
 		return ""
 	}
-	return contracts.ReviewID(strconv.FormatInt(latest.ID, 10))
+	return forge.ReviewID(strconv.FormatInt(latest.ID, 10))
 }

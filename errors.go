@@ -3,7 +3,7 @@ package github
 import (
 	"errors"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const graphQLNotFound = "NOT_FOUND"
@@ -55,7 +55,7 @@ func (e *graphQLError) Error() string {
 
 func (e *graphQLError) Unwrap() error {
 	if e.kind == graphQLNotFound {
-		return contracts.ErrForgeNotFound
+		return forge.ErrNotFound
 	}
 	return nil
 }

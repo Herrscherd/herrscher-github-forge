@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const (
@@ -40,33 +40,33 @@ type mergeWire struct {
 	SHA         string `json:"sha"`
 }
 
-func ignoreResponse(contracts.ForgeToken, *http.Response) error {
+func ignoreResponse(forge.Token, *http.Response) error {
 	return nil
 }
 
-func reviewEventName(verdict contracts.ReviewVerdict) (string, error) {
+func reviewEventName(verdict forge.ReviewVerdict) (string, error) {
 	switch verdict {
-	case contracts.ReviewVerdictApprove:
+	case forge.ReviewVerdictApprove:
 		return reviewEventApprove, nil
-	case contracts.ReviewVerdictRequestChanges:
+	case forge.ReviewVerdictRequestChanges:
 		return reviewEventChanges, nil
-	case contracts.ReviewVerdictComment:
+	case forge.ReviewVerdictComment:
 		return reviewEventComment, nil
 	}
-	return "", fmt.Errorf("%s: %w", verdict, contracts.ErrInvalidReviewVerdict)
+	return "", fmt.Errorf("%s: %w", verdict, forge.ErrInvalidReviewVerdict)
 }
 
-func diffSideName(side contracts.DiffSide) (string, error) {
+func diffSideName(side forge.DiffSide) (string, error) {
 	switch side {
-	case contracts.DiffSideLeft:
+	case forge.DiffSideLeft:
 		return diffSideLeftName, nil
-	case contracts.DiffSideRight:
+	case forge.DiffSideRight:
 		return diffSideRightName, nil
 	}
-	return "", fmt.Errorf("%s: %w", side, contracts.ErrInvalidDiffSide)
+	return "", fmt.Errorf("%s: %w", side, forge.ErrInvalidDiffSide)
 }
 
-func (f *forge) MarkReadyForReview(ctx context.Context, ref contracts.PullRequestRef) error {
+func (f *githubForge) MarkReadyForReview(ctx context.Context, ref forge.PullRequestRef) error {
 	if err := f.checkRepo(ref.Repo()); err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func (f *forge) MarkReadyForReview(ctx context.Context, ref contracts.PullReques
 	return f.mutate(ctx, markReadyMutation, map[string]any{"pullRequestId": read.wire.NodeID})
 }
 
-func (f *forge) SubmitReview(ctx context.Context, review contracts.ReviewSubmission) error {
+func (f *githubForge) SubmitReview(ctx context.Context, review forge.ReviewSubmission) error {
 	if err := review.Validate(); err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func (f *forge) SubmitReview(ctx context.Context, review contracts.ReviewSubmiss
 	return f.exchangeWrite(ctx, spec)
 }
 
-func (f *forge) CommentOnLine(ctx context.Context, comment contracts.LineComment) error {
+func (f *githubForge) CommentOnLine(ctx context.Context, comment forge.LineComment) error {
 	if err := comment.Validate(); err != nil {
 		return err
 	}
@@ -132,7 +132,7 @@ func (f *forge) CommentOnLine(ctx context.Context, comment contracts.LineComment
 	return f.exchangeWrite(ctx, spec)
 }
 
-func (f *forge) MergeAtHead(ctx context.Context, merge contracts.PullRequestMerge) error {
+func (f *githubForge) MergeAtHead(ctx context.Context, merge forge.PullRequestMerge) error {
 	if err := merge.Validate(); err != nil {
 		return err
 	}
@@ -166,7 +166,7 @@ func (f *forge) MergeAtHead(ctx context.Context, merge contracts.PullRequestMerg
 	return nil
 }
 
-func (f *forge) requireHead(ctx context.Context, ref contracts.PullRequestRef, head contracts.CommitSHA) error {
+func (f *githubForge) requireHead(ctx context.Context, ref forge.PullRequestRef, head forge.CommitSHA) error {
 	read, err := f.fetchPull(ctx, ref, "")
 	if err != nil {
 		return err
@@ -181,21 +181,21 @@ func (f *forge) requireHead(ctx context.Context, ref contracts.PullRequestRef, h
 	return nil
 }
 
-func (f *forge) exchangeWrite(ctx context.Context, spec request) error {
+func (f *githubForge) exchangeWrite(ctx context.Context, spec request) error {
 	check := func(resp *http.Response) error {
 		return f.writeStatus(ctx, resp)
 	}
 	return f.exchangeChecked(ctx, spec, check, ignoreResponse)
 }
 
-func (f *forge) writeStatus(ctx context.Context, resp *http.Response) error {
+func (f *githubForge) writeStatus(ctx context.Context, resp *http.Response) error {
 	if resp.StatusCode == statusRejected {
-		return fmt.Errorf("forge answered %d: %w", resp.StatusCode, contracts.ErrForgeWriteRefused)
+		return fmt.Errorf("forge answered %d: %w", resp.StatusCode, forge.ErrWriteRefused)
 	}
 	return f.statusError(ctx, resp, nil)
 }
 
-func (f *forge) mergeRefusal(ctx context.Context, ref contracts.PullRequestRef) error {
+func (f *githubForge) mergeRefusal(ctx context.Context, ref forge.PullRequestRef) error {
 	read, err := f.fetchPull(ctx, ref, "")
 	if err != nil {
 		return err
@@ -204,12 +204,12 @@ func (f *forge) mergeRefusal(ctx context.Context, ref contracts.PullRequestRef) 
 	if err != nil {
 		return err
 	}
-	if pull.Merge == contracts.MergeStateUnknown {
-		return fmt.Errorf("forge answered %d: %w", statusMethodRefused, contracts.ErrForgeWriteRefused)
+	if pull.Merge == forge.MergeStateUnknown {
+		return fmt.Errorf("forge answered %d: %w", statusMethodRefused, forge.ErrWriteRefused)
 	}
-	return &contracts.ForgeMergeRefusedError{State: pull.Merge}
+	return &forge.MergeRefusedError{State: pull.Merge}
 }
 
-func headMovedError(ref contracts.PullRequestRef) error {
-	return fmt.Errorf("pull request %d of %s: %w", ref.Number(), ref.Repo(), contracts.ErrHeadMoved)
+func headMovedError(ref forge.PullRequestRef) error {
+	return fmt.Errorf("pull request %d of %s: %w", ref.Number(), ref.Repo(), forge.ErrHeadMoved)
 }

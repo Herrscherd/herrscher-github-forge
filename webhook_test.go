@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const (
@@ -127,7 +127,7 @@ func TestMalformedBodyOfAKnownEventIsAnError(t *testing.T) {
 
 func TestDeliveryWithoutRepositoryIsAnError(t *testing.T) {
 	body := replaceRepository(issueOpenedBody, "")
-	if _, _, err := parseDelivery("issues", []byte(body)); !errors.Is(err, contracts.ErrInvalidRepoRef) {
+	if _, _, err := parseDelivery("issues", []byte(body)); !errors.Is(err, forge.ErrInvalidRepoRef) {
 		t.Fatalf("empty repository: err = %v, want ErrInvalidRepoRef", err)
 	}
 }

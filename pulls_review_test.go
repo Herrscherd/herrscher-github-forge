@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 func reviewPayload(id int64, state, submittedAt string) map[string]any {
@@ -18,7 +19,7 @@ func reviewPayload(id int64, state, submittedAt string) map[string]any {
 	return payload
 }
 
-func readPullWith(t *testing.T, fake *fakeGitHub) (contracts.PullRequest, error) {
+func readPullWith(t *testing.T, fake *fakeGitHub) (forge.PullRequest, error) {
 	t.Helper()
 	f := newFakeForge(t, fake)
 	return f.PullRequest(t.Context(), mustPullRef(t, testRepo(t)), "")

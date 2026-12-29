@@ -12,6 +12,7 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/connector"
 )
 
 const (
@@ -92,10 +93,10 @@ func newDeviceFlow(client *http.Client, base string) deviceFlow {
 	return deviceFlow{client: client, base: base, clientID: deviceClientID, wait: waitForDevice, now: time.Now}
 }
 
-func signInDevice(ctx context.Context, run contracts.SignInRun) (contracts.ConnectorGrant, error) {
+func signInDevice(ctx context.Context, run connector.SignInRun) (connector.Grant, error) {
 	base, err := forgeBase(run.Config.Settings)
 	if err != nil {
-		return contracts.ConnectorGrant{}, err
+		return connector.Grant{}, err
 	}
 	return newDeviceFlow(newPluginClient(), base).signIn(ctx, run)
 }
@@ -112,34 +113,34 @@ func forgeBase(settings contracts.PluginConfig) (string, error) {
 	return "https://" + host.String(), nil
 }
 
-func (f deviceFlow) signIn(ctx context.Context, run contracts.SignInRun) (contracts.ConnectorGrant, error) {
+func (f deviceFlow) signIn(ctx context.Context, run connector.SignInRun) (connector.Grant, error) {
 	code, err := f.begin(ctx)
 	if err != nil {
-		return contracts.ConnectorGrant{}, err
+		return connector.Grant{}, err
 	}
 	if announceErr := announceDeviceCode(run, code); announceErr != nil {
-		return contracts.ConnectorGrant{}, announceErr
+		return connector.Grant{}, announceErr
 	}
 	token, err := f.await(ctx, code)
 	if err != nil {
-		return contracts.ConnectorGrant{}, err
+		return connector.Grant{}, err
 	}
-	access, err := contracts.NewConnectorSecret(token.access)
+	access, err := connector.NewSecret(token.access)
 	if err != nil {
-		return contracts.ConnectorGrant{}, err
+		return connector.Grant{}, err
 	}
-	refresh, err := contracts.NewConnectorSecret(token.refresh)
+	refresh, err := connector.NewSecret(token.refresh)
 	if err != nil {
-		return contracts.ConnectorGrant{}, err
+		return connector.Grant{}, err
 	}
-	return contracts.ConnectorGrant{Tokens: &contracts.ConnectorTokens{
+	return connector.Grant{Tokens: &connector.Tokens{
 		AccessToken:  access,
 		RefreshToken: refresh,
 		Expiry:       f.now().Add(token.lifetime),
 	}}, nil
 }
 
-func announceDeviceCode(run contracts.SignInRun, code deviceCode) error {
+func announceDeviceCode(run connector.SignInRun, code deviceCode) error {
 	message := run.Text(deviceCodeKey, map[string]any{deviceLinkParam: code.verificationURI, deviceCodeParam: code.user})
 	if run.Linked() {
 		run.Link(code.verificationURI, message)

@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const maxJobLogRead = 256 << 20
@@ -44,16 +44,16 @@ func readTail(body io.Reader, keep int, limit int64) ([]byte, error) {
 	return buffer.bytes(), nil
 }
 
-func (f *forge) JobLog(ctx context.Context, job contracts.JobRef, maxBytes int) ([]byte, error) {
+func (f *githubForge) JobLog(ctx context.Context, job forge.JobRef, maxBytes int) ([]byte, error) {
 	if err := f.checkRepo(job.Repo()); err != nil {
 		return nil, err
 	}
-	if err := contracts.ValidateLogLimit(maxBytes); err != nil {
+	if err := forge.ValidateLogLimit(maxBytes); err != nil {
 		return nil, err
 	}
 	spec := request{method: http.MethodGet, target: f.repoURL(job.Repo(), nil, "actions", "jobs", strconv.FormatInt(job.ID(), 10), "logs")}
 	var tail []byte
-	err := f.exchange(followForeignHost(ctx), spec, func(_ contracts.ForgeToken, resp *http.Response) error {
+	err := f.exchange(followForeignHost(ctx), spec, func(_ forge.Token, resp *http.Response) error {
 		var err error
 		tail, err = readTail(resp.Body, maxBytes, maxJobLogRead)
 		return err

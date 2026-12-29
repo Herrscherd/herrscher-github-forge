@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const testHeadSHA = "0123456789abcdef0123456789abcdef01234567"
@@ -35,18 +36,18 @@ func TestPullRequestMapsStateAndFields(t *testing.T) {
 		mergedAt  string
 		mergeable string
 		wantState contracts.PullRequestState
-		wantMerge contracts.MergeState
+		wantMerge forge.MergeState
 	}{
-		{name: "open clean", state: "open", mergeable: "clean", wantState: contracts.PullRequestOpen, wantMerge: contracts.MergeStateClean},
-		{name: "unstable is clean", state: "open", mergeable: "unstable", wantState: contracts.PullRequestOpen, wantMerge: contracts.MergeStateClean},
-		{name: "has hooks is clean", state: "open", mergeable: "has_hooks", wantState: contracts.PullRequestOpen, wantMerge: contracts.MergeStateClean},
-		{name: "dirty conflicts", state: "open", mergeable: "dirty", wantState: contracts.PullRequestOpen, wantMerge: contracts.MergeStateConflicting},
-		{name: "blocked", state: "open", mergeable: "blocked", wantState: contracts.PullRequestOpen, wantMerge: contracts.MergeStateBlocked},
-		{name: "behind", state: "open", mergeable: "behind", wantState: contracts.PullRequestOpen, wantMerge: contracts.MergeStateBehind},
-		{name: "draft", state: "open", mergeable: "draft", wantState: contracts.PullRequestOpen, wantMerge: contracts.MergeStateDraft},
-		{name: "unrecognised is unknown", state: "open", mergeable: "computing", wantState: contracts.PullRequestOpen, wantMerge: contracts.MergeStateUnknown},
-		{name: "merged wins over closed", state: "closed", mergedAt: "2026-11-20T10:00:00Z", mergeable: "unknown", wantState: contracts.PullRequestMerged, wantMerge: contracts.MergeStateUnknown},
-		{name: "closed unmerged", state: "closed", mergeable: "unknown", wantState: contracts.PullRequestClosed, wantMerge: contracts.MergeStateUnknown},
+		{name: "open clean", state: "open", mergeable: "clean", wantState: contracts.PullRequestOpen, wantMerge: forge.MergeStateClean},
+		{name: "unstable is clean", state: "open", mergeable: "unstable", wantState: contracts.PullRequestOpen, wantMerge: forge.MergeStateClean},
+		{name: "has hooks is clean", state: "open", mergeable: "has_hooks", wantState: contracts.PullRequestOpen, wantMerge: forge.MergeStateClean},
+		{name: "dirty conflicts", state: "open", mergeable: "dirty", wantState: contracts.PullRequestOpen, wantMerge: forge.MergeStateConflicting},
+		{name: "blocked", state: "open", mergeable: "blocked", wantState: contracts.PullRequestOpen, wantMerge: forge.MergeStateBlocked},
+		{name: "behind", state: "open", mergeable: "behind", wantState: contracts.PullRequestOpen, wantMerge: forge.MergeStateBehind},
+		{name: "draft", state: "open", mergeable: "draft", wantState: contracts.PullRequestOpen, wantMerge: forge.MergeStateDraft},
+		{name: "unrecognised is unknown", state: "open", mergeable: "computing", wantState: contracts.PullRequestOpen, wantMerge: forge.MergeStateUnknown},
+		{name: "merged wins over closed", state: "closed", mergedAt: "2026-11-20T10:00:00Z", mergeable: "unknown", wantState: contracts.PullRequestMerged, wantMerge: forge.MergeStateUnknown},
+		{name: "closed unmerged", state: "closed", mergeable: "unknown", wantState: contracts.PullRequestClosed, wantMerge: forge.MergeStateUnknown},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -82,7 +83,7 @@ func TestPullRequestCarriesRevisionHeadAndAuthor(t *testing.T) {
 	if got.Head != "feature" || got.Base != "main" || got.Title != "Add thing" {
 		t.Errorf("branches or title = %q %q %q", got.Head, got.Base, got.Title)
 	}
-	if got.Author.Login != "octocat" || got.Author.Association != contracts.AssociationContributor || got.Author.Bot {
+	if got.Author.Login != "octocat" || got.Author.Association != forge.AssociationContributor || got.Author.Bot {
 		t.Errorf("author = %+v", got.Author)
 	}
 }
@@ -102,7 +103,7 @@ func TestPullRequestWithoutSinceSendsNoConditionalHeader(t *testing.T) {
 func TestPullRequestRefusesForeignRepoNamespace(t *testing.T) {
 	f, _ := newTestForge(t, http.NewServeMux())
 	nested := mustRepo(t, "github.com/acme/team/widgets")
-	if _, err := f.PullRequest(t.Context(), mustPullRef(t, nested), ""); !errors.Is(err, contracts.ErrInvalidRepoRef) {
+	if _, err := f.PullRequest(t.Context(), mustPullRef(t, nested), ""); !errors.Is(err, forge.ErrInvalidRepoRef) {
 		t.Fatalf("err = %v, want ErrInvalidRepoRef", err)
 	}
 }
@@ -127,19 +128,19 @@ func TestOpenPullRequestPostsDraftAndMapsResult(t *testing.T) {
 		writeJSON(t, w, http.StatusCreated, pullPayload(9, "open", "", "draft"))
 	})
 	f, _ := newTestForge(t, mux)
-	draft := contracts.PullRequestDraft{Repo: testRepo(t), Head: "feature", Base: "main", Title: "Add thing", Body: "text", Draft: true}
+	draft := forge.PullRequestDraft{Repo: testRepo(t), Head: "feature", Base: "main", Title: "Add thing", Body: "text", Draft: true}
 	got, err := f.OpenPullRequest(t.Context(), draft)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Ref.Number() != 9 || got.Merge != contracts.MergeStateDraft {
+	if got.Ref.Number() != 9 || got.Merge != forge.MergeStateDraft {
 		t.Errorf("opened = number %d merge %v", got.Ref.Number(), got.Merge)
 	}
 }
 
 func TestOpenPullRequestRefusesZeroRepo(t *testing.T) {
 	f, _ := newTestForge(t, http.NewServeMux())
-	if _, err := f.OpenPullRequest(t.Context(), contracts.PullRequestDraft{}); !errors.Is(err, contracts.ErrInvalidRepoRef) {
+	if _, err := f.OpenPullRequest(t.Context(), forge.PullRequestDraft{}); !errors.Is(err, forge.ErrInvalidRepoRef) {
 		t.Fatalf("err = %v, want ErrInvalidRepoRef", err)
 	}
 }

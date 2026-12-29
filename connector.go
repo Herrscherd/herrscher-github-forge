@@ -3,7 +3,7 @@ package github
 import (
 	"context"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/connector"
 )
 
 const (
@@ -14,24 +14,24 @@ const (
 
 // Connector declares the github connector family: one instance is one forge
 // connection, whose authorised repositories are its folders.
-func Connector() *contracts.Connector {
-	return contracts.NewConnector(kind, []contracts.ConnectorKind{connectionKind()}, buildConnection)
+func Connector() *connector.Connector {
+	return connector.New(kind, []connector.Kind{connectionKind()}, buildConnection)
 }
 
-func connectionKind() contracts.ConnectorKind {
-	return contracts.ConnectorKind{
+func connectionKind() connector.Kind {
+	return connector.Kind{
 		Name:        kind,
 		Help:        "github.kind." + kind,
-		SignIn:      contracts.SignInInteractive,
+		SignIn:      connector.SignInInteractive,
 		Interactive: signInDevice,
-		Renewal:     contracts.OAuthEndpoint{TokenURL: deviceBase + deviceGrantPath, ClientID: deviceClientID},
+		Renewal:     connector.OAuthEndpoint{TokenURL: deviceBase + deviceGrantPath, ClientID: deviceClientID},
 		HostSetting: settingHost,
 		DefaultHost: publicHost,
-		Pages: contracts.ConnectorPages{
+		Pages: connector.Pages{
 			Install: installPage,
 			Revoke:  revokePageBase + deviceClientID,
 		},
-		Settings: []contracts.ConnectorSetting{{
+		Settings: []connector.Setting{{
 			Key:  settingHost,
 			Help: "github.setting.host",
 		}},
@@ -40,6 +40,6 @@ func connectionKind() contracts.ConnectorKind {
 
 type connection struct{}
 
-func buildConnection(_ context.Context, _ contracts.ConnectorConfig, _ contracts.ConnectorSecrets) (connection, error) {
+func buildConnection(_ context.Context, _ connector.Config, _ connector.Secrets) (connection, error) {
 	return connection{}, nil
 }

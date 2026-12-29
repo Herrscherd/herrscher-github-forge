@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const (
@@ -25,8 +25,8 @@ type announcement struct {
 	trusted func(delivery) bool
 }
 
-func issueWebhook() *contracts.IssueWebhook {
-	return &contracts.IssueWebhook{
+func issueWebhook() *forge.IssueWebhook {
+	return &forge.IssueWebhook{
 		Route:           webhookRoute,
 		EventHeader:     webhookEventHeader,
 		DeliveryHeader:  webhookDeliveryHeader,
@@ -36,27 +36,27 @@ func issueWebhook() *contracts.IssueWebhook {
 	}
 }
 
-func parseDelivery(event string, body []byte) (contracts.IssueAnnouncement, bool, error) {
+func parseDelivery(event string, body []byte) (forge.IssueAnnouncement, bool, error) {
 	kind, known := announcementOf(event)
 	if !known {
-		return contracts.IssueAnnouncement{}, false, nil
+		return forge.IssueAnnouncement{}, false, nil
 	}
 	var received delivery
 	if err := json.Unmarshal(body, &received); err != nil {
-		return contracts.IssueAnnouncement{}, false, fmt.Errorf("issue delivery: %w", err)
+		return forge.IssueAnnouncement{}, false, fmt.Errorf("issue delivery: %w", err)
 	}
 	if !kind.opens(received.Action) || received.Issue.State != issueStateOpen || received.Issue.isPullRequest() || !kind.trusted(received) {
-		return contracts.IssueAnnouncement{}, false, nil
+		return forge.IssueAnnouncement{}, false, nil
 	}
-	repo, err := contracts.ParseRepoRef(received.Repository.HTMLURL)
+	repo, err := forge.ParseRepoRef(received.Repository.HTMLURL)
 	if err != nil {
-		return contracts.IssueAnnouncement{}, false, err
+		return forge.IssueAnnouncement{}, false, err
 	}
-	ref, err := contracts.NewIssueRef(repo, received.Issue.Number)
+	ref, err := forge.NewIssueRef(repo, received.Issue.Number)
 	if err != nil {
-		return contracts.IssueAnnouncement{}, false, err
+		return forge.IssueAnnouncement{}, false, err
 	}
-	return contracts.IssueAnnouncement{
+	return forge.IssueAnnouncement{
 		Repo:  repo,
 		Issue: received.issue(ref),
 		Texts: kind.texts(received),
@@ -94,10 +94,10 @@ func commentAnnouncement() announcement {
 	}
 }
 
-func trustedAssociation(association contracts.AuthorAssociation) bool {
-	return association == contracts.AssociationOwner ||
-		association == contracts.AssociationMember ||
-		association == contracts.AssociationCollaborator
+func trustedAssociation(association forge.AuthorAssociation) bool {
+	return association == forge.AssociationOwner ||
+		association == forge.AssociationMember ||
+		association == forge.AssociationCollaborator
 }
 
 func opensOnIssueAction(action string) bool {
@@ -157,12 +157,12 @@ func (i wireIssue) isPullRequest() bool {
 	return len(i.PullRequest) > 0 && string(i.PullRequest) != "null"
 }
 
-func (d delivery) issue(ref contracts.IssueRef) contracts.Issue {
+func (d delivery) issue(ref forge.IssueRef) forge.Issue {
 	labels := make([]string, 0, len(d.Issue.Labels))
 	for _, label := range d.Issue.Labels {
 		labels = append(labels, label.Name)
 	}
-	return contracts.Issue{
+	return forge.Issue{
 		Ref:       ref,
 		Title:     d.Issue.Title,
 		Body:      d.Issue.Body,

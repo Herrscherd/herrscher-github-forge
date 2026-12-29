@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strconv"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const (
@@ -29,10 +29,10 @@ type pageHead struct {
 	notModified bool
 }
 
-func (f *forge) requestPage(ctx context.Context, target *url.URL, ifNoneMatch string, decode func(io.Reader) error) (pageHead, error) {
+func (f *githubForge) requestPage(ctx context.Context, target *url.URL, ifNoneMatch string, decode func(io.Reader) error) (pageHead, error) {
 	spec := request{method: http.MethodGet, target: target, ifNoneMatch: ifNoneMatch}
 	var head pageHead
-	err := f.exchange(ctx, spec, func(_ contracts.ForgeToken, resp *http.Response) error {
+	err := f.exchange(ctx, spec, func(_ forge.Token, resp *http.Response) error {
 		head.etag = resp.Header.Get(headerETag)
 		links, err := parsePageLinks(resp.Header.Get(headerLink))
 		if err != nil {
@@ -48,7 +48,7 @@ func (f *forge) requestPage(ctx context.Context, target *url.URL, ifNoneMatch st
 	return head, err
 }
 
-func readListing[Item any](ctx context.Context, client *forge, listing func(number int) *url.URL, decodePage func(io.Reader) ([]Item, error)) ([]Item, listingState, error) {
+func readListing[Item any](ctx context.Context, client *githubForge, listing func(number int) *url.URL, decodePage func(io.Reader) ([]Item, error)) ([]Item, listingState, error) {
 	var items []Item
 	var state listingState
 	number := 1
@@ -76,7 +76,7 @@ func readListing[Item any](ctx context.Context, client *forge, listing func(numb
 	return nil, listingState{}, fmt.Errorf("read more than %d pages: %w", maxListingPages, errTooManyPages)
 }
 
-func (f *forge) listingUnchanged(ctx context.Context, listing func(number int) *url.URL, prev listingState) (bool, error) {
+func (f *githubForge) listingUnchanged(ctx context.Context, listing func(number int) *url.URL, prev listingState) (bool, error) {
 	if prev.last != 1 || prev.firstFull {
 		return false, nil
 	}
@@ -87,12 +87,12 @@ func (f *forge) listingUnchanged(ctx context.Context, listing func(number int) *
 	return first.notModified, nil
 }
 
-func (f *forge) pagedRepoURL(repo contracts.ForgeRepoRef, query url.Values, number int, elements ...string) *url.URL {
+func (f *githubForge) pagedRepoURL(repo forge.RepoRef, query url.Values, number int, elements ...string) *url.URL {
 	query.Set("per_page", strconv.Itoa(f.pageSize))
 	query.Set("page", strconv.Itoa(number))
 	return f.repoURL(repo, query, elements...)
 }
 
 func degraded(err error) bool {
-	return errors.Is(err, contracts.ErrForgeForbidden) || errors.Is(err, contracts.ErrForgeNotFound) || errors.Is(err, errTooManyPages)
+	return errors.Is(err, forge.ErrForbidden) || errors.Is(err, forge.ErrNotFound) || errors.Is(err, errTooManyPages)
 }

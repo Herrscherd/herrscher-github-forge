@@ -4,19 +4,19 @@ import (
 	"slices"
 	"testing"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
 func TestRegisteredPluginDeclaresTheGitHubTokenShapes(t *testing.T) {
-	want := []contracts.SecretShape{{Prefix: "ghp_"}, {Prefix: "gho_"}, {Prefix: "ghu_"}, {Prefix: "ghs_"}, {Prefix: "ghr_"}, {Prefix: "github_pat_"}}
+	want := []plugin.SecretShape{{Prefix: "ghp_"}, {Prefix: "gho_"}, {Prefix: "ghu_"}, {Prefix: "ghs_"}, {Prefix: "ghr_"}, {Prefix: "github_pat_"}}
 	var found bool
-	for _, plugin := range contracts.Default.Forges() {
-		if plugin.Manifest.Kind != kind {
+	for _, declared := range plugin.Default.Forges() {
+		if declared.Manifest.Kind != kind {
 			continue
 		}
 		found = true
-		if !slices.Equal(plugin.SecretShapes, want) {
-			t.Fatalf("SecretShapes = %v, want %v", plugin.SecretShapes, want)
+		if !slices.Equal(declared.SecretShapes, want) {
+			t.Fatalf("SecretShapes = %v, want %v", declared.SecretShapes, want)
 		}
 	}
 	if !found {

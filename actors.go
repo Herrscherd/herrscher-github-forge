@@ -1,6 +1,8 @@
 package github
 
-import contracts "github.com/Herrscherd/herrscher-contracts"
+import (
+	"github.com/Herrscherd/herrscher-contracts/forge"
+)
 
 const (
 	botType = "Bot"
@@ -20,8 +22,8 @@ type actorWire struct {
 	Type  string `json:"type"`
 }
 
-func (a actorWire) forgeActor(association string) contracts.ForgeActor {
-	return contracts.ForgeActor{
+func (a actorWire) forgeActor(association string) forge.Actor {
+	return forge.Actor{
 		Login:       a.Login,
 		ID:          a.ID,
 		Association: associationOf(association),
@@ -29,20 +31,20 @@ func (a actorWire) forgeActor(association string) contracts.ForgeActor {
 	}
 }
 
-func associationOf(text string) contracts.AuthorAssociation {
+func associationOf(text string) forge.AuthorAssociation {
 	switch text {
 	case "", associationNone:
-		return contracts.AssociationNone
+		return forge.AssociationNone
 	case associationOwner:
-		return contracts.AssociationOwner
+		return forge.AssociationOwner
 	case associationMember:
-		return contracts.AssociationMember
+		return forge.AssociationMember
 	case associationCollaborator:
-		return contracts.AssociationCollaborator
+		return forge.AssociationCollaborator
 	case associationContributor:
-		return contracts.AssociationContributor
+		return forge.AssociationContributor
 	case associationFirstTimer, associationFirstTimeContrib:
-		return contracts.AssociationFirstTimer
+		return forge.AssociationFirstTimer
 	}
-	return contracts.AssociationOther
+	return forge.AssociationOther
 }

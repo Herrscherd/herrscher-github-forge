@@ -8,22 +8,23 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
 func TestRegisteredAsGitHubForgePlugin(t *testing.T) {
 	var found bool
-	for _, plugin := range contracts.Default.Forges() {
-		if plugin.Manifest.Kind != kind {
+	for _, declared := range plugin.Default.Forges() {
+		if declared.Manifest.Kind != kind {
 			continue
 		}
 		found = true
-		if plugin.Manifest.Category != contracts.CategoryForge {
-			t.Errorf("category = %v, want forge", plugin.Manifest.Category)
+		if declared.Manifest.Category != contracts.CategoryForge {
+			t.Errorf("category = %v, want forge", declared.Manifest.Category)
 		}
-		if plugin.Forge == nil {
+		if declared.Forge == nil {
 			t.Fatal("registered plugin has no Forge factory")
 		}
-		built, err := plugin.Forge(context.Background(), contracts.PluginConfig{}, mustHost(t), &fakeCreds{token: mustToken(t)})
+		built, err := declared.Forge(context.Background(), contracts.PluginConfig{}, mustHost(t), &fakeCreds{token: mustToken(t)})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/connector"
 )
 
 type deviceServer struct {
@@ -72,17 +73,17 @@ func newDeviceTestFlow(t *testing.T, server *httptest.Server) deviceFlow {
 }
 
 type fakeSignIn struct {
-	run   contracts.SignInRun
+	run   connector.SignInRun
 	links *[]string
 }
 
 func fakeSignInRun(linked bool, out *bytes.Buffer) fakeSignIn {
 	var links []string
-	run := contracts.SignInRun{
+	run := connector.SignInRun{
 		Text: func(key string, params map[string]any) string {
 			return fmt.Sprintf("%s %v %v", key, params[deviceLinkParam], params[deviceCodeParam])
 		},
-		Terminal: contracts.SignInTerminal{Out: out},
+		Terminal: connector.SignInTerminal{Out: out},
 	}
 	if linked {
 		run.Link = func(link, note string) { links = append(links, link+"|"+note) }
@@ -153,7 +154,7 @@ func TestTheDeviceSignInRefusesAFlowTheOperatorCannotSee(t *testing.T) {
 	server := &deviceServer{}
 	httpServer := httptest.NewServer(server.handler(t))
 	defer httpServer.Close()
-	run := contracts.SignInRun{Text: func(string, map[string]any) string { return "" }}
+	run := connector.SignInRun{Text: func(string, map[string]any) string { return "" }}
 
 	_, err := newDeviceTestFlow(t, httpServer).signIn(t.Context(), run)
 	if !errors.Is(err, errDeviceNoTerminal) {

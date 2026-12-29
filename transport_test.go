@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 func repoAccessHandler(t *testing.T, status int, headers map[string]string, check func(r *http.Request)) http.Handler {
@@ -54,8 +54,8 @@ func TestRequestsCarryAuthAndVersionHeaders(t *testing.T) {
 func TestUnauthorizedInvalidatesAndMapsToSentinel(t *testing.T) {
 	f, creds := newTestForge(t, repoAccessHandler(t, http.StatusUnauthorized, nil, nil))
 	_, err := f.RepoAccess(t.Context(), testRepo(t))
-	if !errors.Is(err, contracts.ErrForgeUnauthorized) {
-		t.Fatalf("err = %v, want ErrForgeUnauthorized", err)
+	if !errors.Is(err, forge.ErrUnauthorized) {
+		t.Fatalf("err = %v, want forge.ErrUnauthorized", err)
 	}
 	if creds.invalidated != 1 {
 		t.Errorf("Invalidate called %d times, want 1", creds.invalidated)
@@ -64,17 +64,17 @@ func TestUnauthorizedInvalidatesAndMapsToSentinel(t *testing.T) {
 
 func TestForbiddenWithoutThrottleMapsToForbidden(t *testing.T) {
 	f, _ := newTestForge(t, repoAccessHandler(t, http.StatusForbidden, nil, nil))
-	if _, err := f.RepoAccess(t.Context(), testRepo(t)); !errors.Is(err, contracts.ErrForgeForbidden) {
-		t.Fatalf("err = %v, want ErrForgeForbidden", err)
+	if _, err := f.RepoAccess(t.Context(), testRepo(t)); !errors.Is(err, forge.ErrForbidden) {
+		t.Fatalf("err = %v, want forge.ErrForbidden", err)
 	}
 }
 
 func TestForbiddenWithExhaustedQuotaMapsToRateLimited(t *testing.T) {
 	headers := map[string]string{headerRateRemaining: "0", headerRateReset: "1798000000"}
 	f, _ := newTestForge(t, repoAccessHandler(t, http.StatusForbidden, headers, nil))
-	var limited *contracts.ForgeRateLimitedError
+	var limited *forge.RateLimitedError
 	if _, err := f.RepoAccess(t.Context(), testRepo(t)); !errors.As(err, &limited) {
-		t.Fatalf("err = %v, want ForgeRateLimitedError", err)
+		t.Fatalf("err = %v, want forge.RateLimitedError", err)
 	}
 	if limited.Reset.Unix() != 1798000000 {
 		t.Errorf("reset = %v, want the header reset", limited.Reset)
@@ -83,9 +83,9 @@ func TestForbiddenWithExhaustedQuotaMapsToRateLimited(t *testing.T) {
 
 func TestForbiddenWithRetryAfterMapsToRateLimited(t *testing.T) {
 	f, _ := newTestForge(t, repoAccessHandler(t, http.StatusForbidden, map[string]string{headerRetryAfter: "60"}, nil))
-	var limited *contracts.ForgeRateLimitedError
+	var limited *forge.RateLimitedError
 	if _, err := f.RepoAccess(t.Context(), testRepo(t)); !errors.As(err, &limited) {
-		t.Fatalf("err = %v, want ForgeRateLimitedError", err)
+		t.Fatalf("err = %v, want forge.RateLimitedError", err)
 	}
 	if !limited.Reset.Equal(testNow().Add(time.Minute)) {
 		t.Errorf("reset = %v, want one minute after the clock", limited.Reset)
@@ -94,16 +94,16 @@ func TestForbiddenWithRetryAfterMapsToRateLimited(t *testing.T) {
 
 func TestTooManyRequestsMapsToRateLimited(t *testing.T) {
 	f, _ := newTestForge(t, repoAccessHandler(t, http.StatusTooManyRequests, nil, nil))
-	var limited *contracts.ForgeRateLimitedError
+	var limited *forge.RateLimitedError
 	if _, err := f.RepoAccess(t.Context(), testRepo(t)); !errors.As(err, &limited) {
-		t.Fatalf("err = %v, want ForgeRateLimitedError", err)
+		t.Fatalf("err = %v, want forge.RateLimitedError", err)
 	}
 }
 
 func TestNotFoundMapsToSentinel(t *testing.T) {
 	f, _ := newTestForge(t, repoAccessHandler(t, http.StatusNotFound, nil, nil))
-	if _, err := f.RepoAccess(t.Context(), testRepo(t)); !errors.Is(err, contracts.ErrForgeNotFound) {
-		t.Fatalf("err = %v, want ErrForgeNotFound", err)
+	if _, err := f.RepoAccess(t.Context(), testRepo(t)); !errors.Is(err, forge.ErrNotFound) {
+		t.Fatalf("err = %v, want forge.ErrNotFound", err)
 	}
 }
 
@@ -131,9 +131,9 @@ func TestErrorsNeverCarryTheToken(t *testing.T) {
 func TestMissingCredentialStopsBeforeSending(t *testing.T) {
 	var calls atomic.Int32
 	f, creds := newTestForge(t, repoAccessHandler(t, http.StatusOK, nil, func(*http.Request) { calls.Add(1) }))
-	creds.err = contracts.ErrForgeNotConnected
-	if _, err := f.RepoAccess(t.Context(), testRepo(t)); !errors.Is(err, contracts.ErrForgeNotConnected) {
-		t.Fatalf("err = %v, want ErrForgeNotConnected", err)
+	creds.err = forge.ErrNotConnected
+	if _, err := f.RepoAccess(t.Context(), testRepo(t)); !errors.Is(err, forge.ErrNotConnected) {
+		t.Fatalf("err = %v, want forge.ErrNotConnected", err)
 	}
 	if calls.Load() != 0 {
 		t.Error("a request was sent without a credential")
@@ -142,9 +142,9 @@ func TestMissingCredentialStopsBeforeSending(t *testing.T) {
 
 func TestEmptyTokenIsNotConnected(t *testing.T) {
 	f, creds := newTestForge(t, repoAccessHandler(t, http.StatusOK, nil, nil))
-	creds.token = contracts.ForgeToken{}
-	if _, err := f.RepoAccess(t.Context(), testRepo(t)); !errors.Is(err, contracts.ErrForgeNotConnected) {
-		t.Fatalf("err = %v, want ErrForgeNotConnected", err)
+	creds.token = forge.Token{}
+	if _, err := f.RepoAccess(t.Context(), testRepo(t)); !errors.Is(err, forge.ErrNotConnected) {
+		t.Fatalf("err = %v, want forge.ErrNotConnected", err)
 	}
 }
 
@@ -245,7 +245,7 @@ func TestTooManyRedirectsStopsTheChain(t *testing.T) {
 	}
 }
 
-func jobLogForge(t *testing.T, server *httptest.Server) *forge {
+func jobLogForge(t *testing.T, server *httptest.Server) *githubForge {
 	t.Helper()
 	api, err := parseEndpoints(server.URL, server.URL+"/graphql")
 	if err != nil {
@@ -351,8 +351,8 @@ func TestGraphQLIsNotRefusedByExhaustedRESTQuota(t *testing.T) {
 	if !seen {
 		t.Error("GraphQL request was not sent")
 	}
-	var limited *contracts.ForgeRateLimitedError
+	var limited *forge.RateLimitedError
 	if _, err := f.PullRequest(t.Context(), mustPullRef(t, testRepo(t)), ""); !errors.As(err, &limited) {
-		t.Fatalf("REST err = %v, want ForgeRateLimitedError", err)
+		t.Fatalf("REST err = %v, want forge.RateLimitedError", err)
 	}
 }

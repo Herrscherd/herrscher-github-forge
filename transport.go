@@ -11,7 +11,7 @@ import (
 	"net/url"
 	"slices"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const (
@@ -43,18 +43,18 @@ type request struct {
 	graphQL     bool
 }
 
-type responder func(token contracts.ForgeToken, resp *http.Response) error
+type responder func(token forge.Token, resp *http.Response) error
 
 type statusVerifier func(resp *http.Response) error
 
-func (f *forge) exchange(ctx context.Context, spec request, handle responder) error {
+func (f *githubForge) exchange(ctx context.Context, spec request, handle responder) error {
 	check := func(resp *http.Response) error {
 		return f.statusError(ctx, resp, spec.accepted)
 	}
 	return f.exchangeChecked(ctx, spec, check, handle)
 }
 
-func (f *forge) exchangeChecked(ctx context.Context, spec request, check statusVerifier, handle responder) error {
+func (f *githubForge) exchangeChecked(ctx context.Context, spec request, check statusVerifier, handle responder) error {
 	if !spec.graphQL {
 		if err := f.quota.refusal(f.now()); err != nil {
 			return err
@@ -71,10 +71,10 @@ func (f *forge) exchangeChecked(ctx context.Context, spec request, check statusV
 	return f.finish(resp, check, token, handle)
 }
 
-func (f *forge) send(ctx context.Context, spec request) (*http.Response, contracts.ForgeToken, error) {
+func (f *githubForge) send(ctx context.Context, spec request) (*http.Response, forge.Token, error) {
 	token, err := f.token(ctx)
 	if err != nil {
-		return nil, contracts.ForgeToken{}, err
+		return nil, forge.Token{}, err
 	}
 	req, err := newRequest(ctx, spec, token)
 	if err != nil {
@@ -87,7 +87,7 @@ func (f *forge) send(ctx context.Context, spec request) (*http.Response, contrac
 	return resp, token, nil
 }
 
-func (f *forge) finish(resp *http.Response, check statusVerifier, token contracts.ForgeToken, handle responder) error {
+func (f *githubForge) finish(resp *http.Response, check statusVerifier, token forge.Token, handle responder) error {
 	f.quota.observe(resp.Header)
 	err := check(resp)
 	if err == nil {
@@ -96,18 +96,18 @@ func (f *forge) finish(resp *http.Response, check statusVerifier, token contract
 	return errors.Join(err, resp.Body.Close())
 }
 
-func (f *forge) token(ctx context.Context) (contracts.ForgeToken, error) {
+func (f *githubForge) token(ctx context.Context) (forge.Token, error) {
 	token, err := f.creds.Token(ctx, f.host)
 	if err != nil {
-		return contracts.ForgeToken{}, fmt.Errorf("forge token of %s: %w", f.host, err)
+		return forge.Token{}, fmt.Errorf("forge token of %s: %w", f.host, err)
 	}
 	if !token.Valid() {
-		return contracts.ForgeToken{}, fmt.Errorf("forge token of %s: %w", f.host, contracts.ErrForgeNotConnected)
+		return forge.Token{}, fmt.Errorf("forge token of %s: %w", f.host, forge.ErrNotConnected)
 	}
 	return token, nil
 }
 
-func (f *forge) acquire(ctx context.Context) error {
+func (f *githubForge) acquire(ctx context.Context) error {
 	select {
 	case f.slots <- struct{}{}:
 		return nil
@@ -116,11 +116,11 @@ func (f *forge) acquire(ctx context.Context) error {
 	}
 }
 
-func (f *forge) release() {
+func (f *githubForge) release() {
 	<-f.slots
 }
 
-func newRequest(ctx context.Context, spec request, token contracts.ForgeToken) (*http.Request, error) {
+func newRequest(ctx context.Context, spec request, token forge.Token) (*http.Request, error) {
 	var body io.Reader
 	if spec.body != nil {
 		body = bytes.NewReader(spec.body)
@@ -145,27 +145,27 @@ func newRequest(ctx context.Context, spec request, token contracts.ForgeToken) (
 	return req, nil
 }
 
-func (f *forge) statusError(ctx context.Context, resp *http.Response, accepted []int) error {
+func (f *githubForge) statusError(ctx context.Context, resp *http.Response, accepted []int) error {
 	code := resp.StatusCode
 	switch {
 	case code == http.StatusUnauthorized:
 		f.creds.Invalidate(ctx, f.host)
-		return fmt.Errorf("forge answered %d: %w", code, contracts.ErrForgeUnauthorized)
+		return fmt.Errorf("forge answered %d: %w", code, forge.ErrUnauthorized)
 	case code == http.StatusForbidden || code == http.StatusTooManyRequests:
 		return f.refusedError(resp)
 	case code == http.StatusNotFound:
-		return fmt.Errorf("forge answered %d: %w", code, contracts.ErrForgeNotFound)
+		return fmt.Errorf("forge answered %d: %w", code, forge.ErrNotFound)
 	case isSuccess(code) || code == http.StatusNotModified || slices.Contains(accepted, code):
 		return nil
 	}
 	return fmt.Errorf("forge answered %d: %w", code, errUnexpectedStatus)
 }
 
-func (f *forge) refusedError(resp *http.Response) error {
+func (f *githubForge) refusedError(resp *http.Response) error {
 	if reset, limited := throttleReset(resp.Header, f.now()); limited || resp.StatusCode == http.StatusTooManyRequests {
-		return &contracts.ForgeRateLimitedError{Reset: reset}
+		return &forge.RateLimitedError{Reset: reset}
 	}
-	return fmt.Errorf("forge answered %d: %w", resp.StatusCode, contracts.ErrForgeForbidden)
+	return fmt.Errorf("forge answered %d: %w", resp.StatusCode, forge.ErrForbidden)
 }
 
 func isSuccess(code int) bool {
@@ -227,9 +227,9 @@ func encodeJSON(payload any) ([]byte, error) {
 	return data, nil
 }
 
-func (f *forge) getJSON(ctx context.Context, target *url.URL, out any) error {
+func (f *githubForge) getJSON(ctx context.Context, target *url.URL, out any) error {
 	spec := request{method: http.MethodGet, target: target}
-	return f.exchange(ctx, spec, func(_ contracts.ForgeToken, resp *http.Response) error {
+	return f.exchange(ctx, spec, func(_ forge.Token, resp *http.Response) error {
 		return decodeJSON(resp.Body, out)
 	})
 }
@@ -249,18 +249,18 @@ type graphQLFailureWire struct {
 	Message string `json:"message"`
 }
 
-func (f *forge) mutate(ctx context.Context, mutation string, input map[string]any) error {
+func (f *githubForge) mutate(ctx context.Context, mutation string, input map[string]any) error {
 	var ignored struct{}
 	return f.graphQL(ctx, mutation, map[string]any{"input": input}, &ignored)
 }
 
-func (f *forge) graphQL(ctx context.Context, query string, variables map[string]any, out any) error {
+func (f *githubForge) graphQL(ctx context.Context, query string, variables map[string]any, out any) error {
 	payload, err := encodeJSON(graphQLRequest{Query: query, Variables: variables})
 	if err != nil {
 		return err
 	}
 	spec := request{method: http.MethodPost, target: f.api.graphql, body: payload, graphQL: true}
-	return f.exchange(ctx, spec, func(_ contracts.ForgeToken, resp *http.Response) error {
+	return f.exchange(ctx, spec, func(_ forge.Token, resp *http.Response) error {
 		var envelope graphQLResponse
 		if err := decodeJSON(resp.Body, &envelope); err != nil {
 			return err

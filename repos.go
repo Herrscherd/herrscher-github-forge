@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 type userWire struct {
@@ -24,31 +24,31 @@ type repoWire struct {
 	Permissions permissionsWire `json:"permissions"`
 }
 
-func (p permissionsWire) repoPermission() contracts.RepoPermission {
+func (p permissionsWire) repoPermission() forge.RepoPermission {
 	switch {
 	case p.Admin:
-		return contracts.PermissionAdmin
+		return forge.PermissionAdmin
 	case p.Maintain:
-		return contracts.PermissionMaintain
+		return forge.PermissionMaintain
 	case p.Push:
-		return contracts.PermissionWrite
+		return forge.PermissionWrite
 	case p.Triage:
-		return contracts.PermissionTriage
+		return forge.PermissionTriage
 	case p.Pull:
-		return contracts.PermissionRead
+		return forge.PermissionRead
 	}
-	return contracts.PermissionNone
+	return forge.PermissionNone
 }
 
-func (f *forge) Connection(ctx context.Context) (contracts.ForgeConnection, error) {
-	var connection contracts.ForgeConnection
+func (f *githubForge) Connection(ctx context.Context) (forge.Connection, error) {
+	var connection forge.Connection
 	spec := request{method: http.MethodGet, target: f.restURL(nil, "user")}
-	err := f.exchange(ctx, spec, func(token contracts.ForgeToken, resp *http.Response) error {
+	err := f.exchange(ctx, spec, func(token forge.Token, resp *http.Response) error {
 		var user userWire
 		if err := decodeJSON(resp.Body, &user); err != nil {
 			return err
 		}
-		connection = contracts.ForgeConnection{
+		connection = forge.Connection{
 			Login:       user.Login,
 			Source:      token.Source(),
 			Permissions: scopesOf(resp.Header.Get(headerOAuthScopes)),
@@ -69,13 +69,13 @@ func scopesOf(header string) []string {
 	return scopes
 }
 
-func (f *forge) RepoAccess(ctx context.Context, repo contracts.ForgeRepoRef) (contracts.RepoPermission, error) {
+func (f *githubForge) RepoAccess(ctx context.Context, repo forge.RepoRef) (forge.RepoPermission, error) {
 	if err := f.checkRepo(repo); err != nil {
-		return contracts.PermissionNone, err
+		return forge.PermissionNone, err
 	}
 	var repository repoWire
 	if err := f.getJSON(ctx, f.repoURL(repo, nil), &repository); err != nil {
-		return contracts.PermissionNone, err
+		return forge.PermissionNone, err
 	}
 	return repository.Permissions.repoPermission(), nil
 }
