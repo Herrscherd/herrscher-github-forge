@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const (
@@ -60,22 +60,22 @@ func ruleCheckFixture(context string, integrationID int64) map[string]any {
 	return map[string]any{"context": context, "integration_id": integrationID}
 }
 
-func mustBranch(tb testing.TB, text string) contracts.BranchName {
+func mustBranch(tb testing.TB, text string) forge.BranchName {
 	tb.Helper()
-	branch, err := contracts.ParseBranchName(text)
+	branch, err := forge.ParseBranchName(text)
 	if err != nil {
 		tb.Fatal(err)
 	}
 	return branch
 }
 
-func requiredOf(t *testing.T, handler http.Handler) ([]contracts.RequiredCheck, error) {
+func requiredOf(t *testing.T, handler http.Handler) ([]forge.RequiredCheck, error) {
 	t.Helper()
 	f, _ := newTestForge(t, handler)
 	return f.RequiredChecks(t.Context(), testRepo(t), mustBranch(t, "main"))
 }
 
-func requirementNames(required []contracts.RequiredCheck) []string {
+func requirementNames(required []forge.RequiredCheck) []string {
 	names := make([]string, 0, len(required))
 	for _, requirement := range required {
 		names = append(names, requirement.Name())
@@ -184,7 +184,7 @@ func TestRequiredChecksRefusesANotFoundProtectionOnAProtectedBranch(t *testing.T
 		reply{http.StatusOK, []any{}},
 		reply{http.StatusNotFound, map[string]string{"message": "Not Found"}}, protectedBranchReply())
 	_, err := requiredOf(t, handler)
-	if !errors.Is(err, contracts.ErrRequiredChecksUnknown) || !errors.Is(err, contracts.ErrForgeNotFound) || !errors.Is(err, errProtectionUnread) {
+	if !errors.Is(err, forge.ErrRequiredChecksUnknown) || !errors.Is(err, forge.ErrNotFound) || !errors.Is(err, errProtectionUnread) {
 		t.Fatalf("RequiredChecks error = %v, want unknown requirements, since the protection cannot be read", err)
 	}
 }
@@ -195,7 +195,7 @@ func TestRequiredChecksRefusesAnUnknownBranch(t *testing.T) {
 		reply{http.StatusNotFound, map[string]string{"message": "Not Found"}},
 		reply{http.StatusNotFound, map[string]string{"message": "Not Found"}})
 	_, err := requiredOf(t, handler)
-	if !errors.Is(err, contracts.ErrRequiredChecksUnknown) || !errors.Is(err, contracts.ErrForgeNotFound) {
+	if !errors.Is(err, forge.ErrRequiredChecksUnknown) || !errors.Is(err, forge.ErrNotFound) {
 		t.Fatalf("RequiredChecks error = %v, want unknown requirements caused by a missing branch", err)
 	}
 }
@@ -205,7 +205,7 @@ func TestRequiredChecksWrapsARefusedRulesetRead(t *testing.T) {
 		reply{http.StatusForbidden, map[string]string{"message": "Forbidden"}},
 		reply{http.StatusOK, map[string]any{"checks": []any{}}}, protectedBranchReply())
 	_, err := requiredOf(t, handler)
-	if !errors.Is(err, contracts.ErrRequiredChecksUnknown) || !errors.Is(err, contracts.ErrForgeForbidden) {
+	if !errors.Is(err, forge.ErrRequiredChecksUnknown) || !errors.Is(err, forge.ErrForbidden) {
 		t.Fatalf("RequiredChecks error = %v, want unknown requirements caused by a refusal", err)
 	}
 }
@@ -215,7 +215,7 @@ func TestRequiredChecksWrapsARefusedProtectionRead(t *testing.T) {
 		reply{http.StatusOK, []any{}},
 		reply{http.StatusForbidden, map[string]string{"message": "Forbidden"}}, protectedBranchReply())
 	_, err := requiredOf(t, handler)
-	if !errors.Is(err, contracts.ErrRequiredChecksUnknown) || !errors.Is(err, contracts.ErrForgeForbidden) {
+	if !errors.Is(err, forge.ErrRequiredChecksUnknown) || !errors.Is(err, forge.ErrForbidden) {
 		t.Fatalf("RequiredChecks error = %v, want unknown requirements caused by a refusal", err)
 	}
 }
@@ -225,7 +225,7 @@ func TestRequiredChecksRefusesARequirementWithoutAName(t *testing.T) {
 		reply{http.StatusOK, []any{ruleFixture(ruleCheckFixture("", 0))}},
 		notProtectedReply(), protectedBranchReply())
 	_, err := requiredOf(t, handler)
-	if !errors.Is(err, contracts.ErrEmptyRequiredCheckName) || !errors.Is(err, contracts.ErrRequiredChecksUnknown) {
+	if !errors.Is(err, forge.ErrEmptyRequiredCheckName) || !errors.Is(err, forge.ErrRequiredChecksUnknown) {
 		t.Fatalf("RequiredChecks error = %v, want an unnamed requirement refused as unknown", err)
 	}
 }

@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const (
@@ -24,7 +24,7 @@ type requestedReviewersWire struct {
 	Users []actorWire `json:"users"`
 }
 
-func (f *forge) PullRequestReviewers(ctx context.Context, ref contracts.PullRequestRef) ([]contracts.PullRequestReviewer, error) {
+func (f *account) PullRequestReviewers(ctx context.Context, ref forge.PullRequestRef) ([]forge.PullRequestReviewer, error) {
 	if err := f.checkRepo(ref.Repo()); err != nil {
 		return nil, err
 	}
@@ -40,14 +40,14 @@ func (f *forge) PullRequestReviewers(ctx context.Context, ref contracts.PullRequ
 	if err != nil {
 		return nil, err
 	}
-	head, err := contracts.ParseCommitSHA(pull.wire.Head.SHA)
+	head, err := forge.ParseCommitSHA(pull.wire.Head.SHA)
 	if err != nil {
 		return nil, fmt.Errorf("pull request head: %w", err)
 	}
 	return reviewersOf(pull.wire.User.Login, head, requested, reviews)
 }
 
-func (f *forge) requestedReviewersListing(ref contracts.PullRequestRef) func(int) *url.URL {
+func (f *account) requestedReviewersListing(ref forge.PullRequestRef) func(int) *url.URL {
 	return func(number int) *url.URL {
 		return f.pagedRepoURL(ref.Repo(), url.Values{}, number, "pulls", strconv.Itoa(ref.Number()), "requested_reviewers")
 	}
@@ -59,7 +59,7 @@ func decodeRequestedReviewers(body io.Reader) ([]actorWire, error) {
 	return page.Users, err
 }
 
-func reviewersOf(author string, head contracts.CommitSHA, requested []actorWire, reviews []reviewWire) ([]contracts.PullRequestReviewer, error) {
+func reviewersOf(author string, head forge.CommitSHA, requested []actorWire, reviews []reviewWire) ([]forge.PullRequestReviewer, error) {
 	records, err := reviewRecordsByAccount(reviews)
 	if err != nil {
 		return nil, err
@@ -75,16 +75,16 @@ func reviewersOf(author string, head contracts.CommitSHA, requested []actorWire,
 	for account := range requestedNow {
 		accounts[account] = true
 	}
-	var reviewers []contracts.PullRequestReviewer
+	var reviewers []forge.PullRequestReviewer
 	for _, account := range slices.Sorted(maps.Keys(accounts)) {
 		if strings.EqualFold(account, author) {
 			continue
 		}
-		standing, listed := contracts.DeriveReviewerState(records[account], requestedNow[account], head)
+		standing, listed := forge.DeriveReviewerState(records[account], requestedNow[account], head)
 		if !listed {
 			continue
 		}
-		reviewer, err := contracts.NewPullRequestReviewer(account, standing)
+		reviewer, err := forge.NewPullRequestReviewer(account, standing)
 		if err != nil {
 			return nil, fmt.Errorf("reviewer %q: %w", account, err)
 		}
@@ -93,10 +93,10 @@ func reviewersOf(author string, head contracts.CommitSHA, requested []actorWire,
 	return reviewers, nil
 }
 
-func reviewRecordsByAccount(reviews []reviewWire) (map[string][]contracts.ReviewRecord, error) {
+func reviewRecordsByAccount(reviews []reviewWire) (map[string][]forge.ReviewRecord, error) {
 	ordered := slices.Clone(reviews)
 	slices.SortStableFunc(ordered, submissionOrder)
-	records := make(map[string][]contracts.ReviewRecord)
+	records := make(map[string][]forge.ReviewRecord)
 	for _, review := range ordered {
 		if review.User == nil || review.State == pendingReview {
 			continue
@@ -124,27 +124,27 @@ func submissionOrder(left, right reviewWire) int {
 	return 0
 }
 
-func reviewCommitOf(text string) (contracts.CommitSHA, error) {
+func reviewCommitOf(text string) (forge.CommitSHA, error) {
 	if text == "" {
-		return contracts.CommitSHA{}, nil
+		return forge.CommitSHA{}, nil
 	}
-	commit, err := contracts.ParseCommitSHA(text)
+	commit, err := forge.ParseCommitSHA(text)
 	if err != nil {
-		return contracts.CommitSHA{}, fmt.Errorf("review commit %q: %w", text, err)
+		return forge.CommitSHA{}, fmt.Errorf("review commit %q: %w", text, err)
 	}
 	return commit, nil
 }
 
-func reviewRecordOf(state string) (contracts.ReviewRecord, error) {
+func reviewRecordOf(state string) (forge.ReviewRecord, error) {
 	switch state {
 	case reviewStateApproved:
-		return contracts.ReviewRecord{Verdict: contracts.ReviewVerdictApprove}, nil
+		return forge.ReviewRecord{Verdict: forge.ReviewVerdictApprove}, nil
 	case reviewStateChangesRequested:
-		return contracts.ReviewRecord{Verdict: contracts.ReviewVerdictRequestChanges}, nil
+		return forge.ReviewRecord{Verdict: forge.ReviewVerdictRequestChanges}, nil
 	case reviewStateCommented:
-		return contracts.ReviewRecord{Verdict: contracts.ReviewVerdictComment}, nil
+		return forge.ReviewRecord{Verdict: forge.ReviewVerdictComment}, nil
 	case reviewStateDismissed:
-		return contracts.ReviewRecord{Dismissed: true}, nil
+		return forge.ReviewRecord{Dismissed: true}, nil
 	}
-	return contracts.ReviewRecord{}, fmt.Errorf("review state %q: %w", state, errUnexpectedValue)
+	return forge.ReviewRecord{}, fmt.Errorf("review state %q: %w", state, errUnexpectedValue)
 }

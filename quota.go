@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const (
@@ -55,15 +55,15 @@ func (q *quota) refusal(now time.Time) error {
 	if !q.known || !q.reset.After(now) || q.remaining*lowQuotaDivisor >= q.limit {
 		return nil
 	}
-	return &contracts.ForgeRateLimitedError{Reset: q.reset}
+	return &forge.RateLimitedError{Reset: q.reset}
 }
 
-func readRateLimit(header http.Header) contracts.ForgeRateLimit {
+func readRateLimit(header http.Header) forge.RateLimit {
 	remaining, known := parseCount(header.Get(headerRateRemaining))
 	if !known {
-		return contracts.ForgeRateLimit{}
+		return forge.RateLimit{}
 	}
-	return contracts.ForgeRateLimit{Remaining: remaining, Reset: resetTime(header)}
+	return forge.RateLimit{Remaining: remaining, Reset: resetTime(header)}
 }
 
 func throttleReset(header http.Header, now time.Time) (time.Time, bool) {

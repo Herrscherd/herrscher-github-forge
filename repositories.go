@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"strconv"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const (
@@ -27,14 +27,14 @@ type repoListWire struct {
 	DefaultBranch string   `json:"default_branch"`
 }
 
-func (f *forge) Repositories(ctx context.Context, page contracts.PageRequest) (contracts.Page[contracts.ForgeRepo], error) {
+func (f *account) Repositories(ctx context.Context, page forge.PageRequest) (forge.Page[forge.Repo], error) {
 	limit, err := pageLimit(page)
 	if err != nil {
-		return contracts.Page[contracts.ForgeRepo]{}, err
+		return forge.Page[forge.Repo]{}, err
 	}
 	number, err := pageNumber(page.Cursor)
 	if err != nil {
-		return contracts.Page[contracts.ForgeRepo]{}, err
+		return forge.Page[forge.Repo]{}, err
 	}
 	values := url.Values{}
 	values.Set("affiliation", repoAffiliation)
@@ -43,9 +43,9 @@ func (f *forge) Repositories(ctx context.Context, page contracts.PageRequest) (c
 	values.Set("per_page", strconv.Itoa(limit))
 	values.Set("page", strconv.Itoa(number))
 	spec := request{method: http.MethodGet, target: f.restURL(values, "user", "repos")}
-	var items []contracts.ForgeRepo
-	var next contracts.PageCursor
-	exchangeErr := f.exchange(ctx, spec, func(_ contracts.ForgeToken, resp *http.Response) error {
+	var items []forge.Repo
+	var next forge.PageCursor
+	exchangeErr := f.exchange(ctx, spec, func(_ forge.Token, resp *http.Response) error {
 		var wires []repoListWire
 		if err := decodeJSON(resp.Body, &wires); err != nil {
 			return err
@@ -60,13 +60,13 @@ func (f *forge) Repositories(ctx context.Context, page contracts.PageRequest) (c
 		return cursorErr
 	})
 	if exchangeErr != nil {
-		return contracts.Page[contracts.ForgeRepo]{}, exchangeErr
+		return forge.Page[forge.Repo]{}, exchangeErr
 	}
-	return contracts.Page[contracts.ForgeRepo]{Items: items, Next: next}, nil
+	return forge.Page[forge.Repo]{Items: items, Next: next}, nil
 }
 
-func (f *forge) listedRepos(wires []repoListWire) ([]contracts.ForgeRepo, error) {
-	repos := make([]contracts.ForgeRepo, 0, len(wires))
+func (f *account) listedRepos(wires []repoListWire) ([]forge.Repo, error) {
+	repos := make([]forge.Repo, 0, len(wires))
 	for _, wire := range wires {
 		repo, err := f.listedRepo(wire)
 		if errors.Is(err, errRefusedRepo) {
@@ -80,16 +80,16 @@ func (f *forge) listedRepos(wires []repoListWire) ([]contracts.ForgeRepo, error)
 	return repos, nil
 }
 
-func (f *forge) listedRepo(wire repoListWire) (contracts.ForgeRepo, error) {
-	repo, err := contracts.ParseRepoRef(f.host.String() + "/" + wire.Owner.Login + "/" + wire.Name)
+func (f *account) listedRepo(wire repoListWire) (forge.Repo, error) {
+	repo, err := forge.ParseRepoRef(f.host.String() + "/" + wire.Owner.Login + "/" + wire.Name)
 	if err != nil {
-		return contracts.ForgeRepo{}, refusedRepo(err)
+		return forge.Repo{}, refusedRepo(err)
 	}
 	branch, err := branchOf(wire.DefaultBranch)
 	if err != nil {
-		return contracts.ForgeRepo{}, refusedRepo(err)
+		return forge.Repo{}, refusedRepo(err)
 	}
-	listed, err := contracts.NewForgeRepo(f.host, contracts.ForgeRepoFields{
+	listed, err := forge.NewRepo(f.host, forge.RepoFields{
 		Repo:          repo,
 		CloneURL:      wire.CloneURL,
 		Description:   descriptionOf(wire.Description),
@@ -98,7 +98,7 @@ func (f *forge) listedRepo(wire repoListWire) (contracts.ForgeRepo, error) {
 		DefaultBranch: branch,
 	})
 	if err != nil {
-		return contracts.ForgeRepo{}, refusedRepo(err)
+		return forge.Repo{}, refusedRepo(err)
 	}
 	return listed, nil
 }
@@ -107,11 +107,11 @@ func refusedRepo(err error) error {
 	return fmt.Errorf("%w: %w", errRefusedRepo, err)
 }
 
-func branchOf(text string) (contracts.BranchName, error) {
+func branchOf(text string) (forge.BranchName, error) {
 	if text == "" {
-		return contracts.BranchName{}, nil
+		return forge.BranchName{}, nil
 	}
-	return contracts.ParseBranchName(text)
+	return forge.ParseBranchName(text)
 }
 
 func descriptionOf(text *string) string {

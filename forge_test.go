@@ -10,6 +10,7 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 func testNow() time.Time {
@@ -23,14 +24,14 @@ func fixedClock() time.Time {
 }
 
 type fakeCreds struct {
-	token       contracts.ForgeToken
+	token       forge.Token
 	err         error
 	invalidated int
 }
 
-func (c *fakeCreds) Token(context.Context, contracts.ForgeHost) (contracts.ForgeToken, error) {
+func (c *fakeCreds) Token(context.Context, contracts.ForgeHost) (forge.Token, error) {
 	if c.err != nil {
-		return contracts.ForgeToken{}, c.err
+		return forge.Token{}, c.err
 	}
 	return c.token, nil
 }
@@ -39,9 +40,9 @@ func (c *fakeCreds) Invalidate(context.Context, contracts.ForgeHost) {
 	c.invalidated++
 }
 
-func mustToken(tb testing.TB) contracts.ForgeToken {
+func mustToken(tb testing.TB) forge.Token {
 	tb.Helper()
-	token, err := contracts.NewForgeToken(testSecret, "octocat", contracts.TokenSourceSaved)
+	token, err := forge.NewToken(testSecret, "octocat", forge.TokenSourceSaved)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -57,39 +58,39 @@ func mustHost(tb testing.TB) contracts.ForgeHost {
 	return host
 }
 
-func mustRepo(tb testing.TB, text string) contracts.ForgeRepoRef {
+func mustRepo(tb testing.TB, text string) forge.RepoRef {
 	tb.Helper()
-	repo, err := contracts.ParseRepoRef(text)
+	repo, err := forge.ParseRepoRef(text)
 	if err != nil {
 		tb.Fatal(err)
 	}
 	return repo
 }
 
-func mustPullRef(tb testing.TB, repo contracts.ForgeRepoRef) contracts.PullRequestRef {
+func mustPullRef(tb testing.TB, repo forge.RepoRef) forge.PullRequestRef {
 	tb.Helper()
-	ref, err := contracts.NewPullRequestRef(repo, testPullNumber)
+	ref, err := forge.NewPullRequestRef(repo, testPullNumber)
 	if err != nil {
 		tb.Fatal(err)
 	}
 	return ref
 }
 
-func mustIssueRef(tb testing.TB, repo contracts.ForgeRepoRef, number int) contracts.IssueRef {
+func mustIssueRef(tb testing.TB, repo forge.RepoRef, number int) forge.IssueRef {
 	tb.Helper()
-	ref, err := contracts.NewIssueRef(repo, number)
+	ref, err := forge.NewIssueRef(repo, number)
 	if err != nil {
 		tb.Fatal(err)
 	}
 	return ref
 }
 
-func testRepo(tb testing.TB) contracts.ForgeRepoRef {
+func testRepo(tb testing.TB) forge.RepoRef {
 	tb.Helper()
 	return mustRepo(tb, "github.com/acme/widgets")
 }
 
-func newTestForge(tb testing.TB, handler http.Handler) (*forge, *fakeCreds) {
+func newTestForge(tb testing.TB, handler http.Handler) (*account, *fakeCreds) {
 	tb.Helper()
 	server := httptest.NewServer(handler)
 	tb.Cleanup(server.Close)
@@ -130,9 +131,9 @@ const testPullNumber = 5
 
 const testCommit = "0123456789abcdef0123456789abcdef01234567"
 
-func mustCommit(tb testing.TB) contracts.CommitSHA {
+func mustCommit(tb testing.TB) forge.CommitSHA {
 	tb.Helper()
-	commit, err := contracts.ParseCommitSHA(testCommit)
+	commit, err := forge.ParseCommitSHA(testCommit)
 	if err != nil {
 		tb.Fatal(err)
 	}

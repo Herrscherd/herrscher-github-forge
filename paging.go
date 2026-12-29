@@ -6,12 +6,12 @@ import (
 	"strconv"
 	"strings"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const defaultPageSize = 30
 
-func pageLimit(page contracts.PageRequest) (int, error) {
+func pageLimit(page forge.PageRequest) (int, error) {
 	if err := page.Validate(); err != nil {
 		return 0, err
 	}
@@ -21,14 +21,14 @@ func pageLimit(page contracts.PageRequest) (int, error) {
 	return page.Limit, nil
 }
 
-func cursorVariable(cursor contracts.PageCursor) any {
+func cursorVariable(cursor forge.PageCursor) any {
 	if cursor == "" {
 		return nil
 	}
 	return string(cursor)
 }
 
-func pageNumber(cursor contracts.PageCursor) (int, error) {
+func pageNumber(cursor forge.PageCursor) (int, error) {
 	if cursor == "" {
 		return 1, nil
 	}
@@ -82,7 +82,7 @@ func linkPageNumber(target string) (int, error) {
 	return number, nil
 }
 
-func nextPageCursor(link string) (contracts.PageCursor, error) {
+func nextPageCursor(link string) (forge.PageCursor, error) {
 	links, err := parsePageLinks(link)
 	if err != nil {
 		return "", err
@@ -90,5 +90,5 @@ func nextPageCursor(link string) (contracts.PageCursor, error) {
 	if links.next == 0 {
 		return "", nil
 	}
-	return contracts.PageCursor(strconv.Itoa(links.next)), nil
+	return forge.PageCursor(strconv.Itoa(links.next)), nil
 }

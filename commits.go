@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const (
@@ -41,19 +41,19 @@ type comparisonWire struct {
 type commitCursor struct {
 	repo   string
 	number int
-	base   contracts.CommitSHA
-	head   contracts.CommitSHA
+	base   forge.CommitSHA
+	head   forge.CommitSHA
 	limit  int
 	page   int
 	seen   int
 }
 
-func commitRepoKey(repo contracts.ForgeRepoRef) string {
+func commitRepoKey(repo forge.RepoRef) string {
 	return repo.Namespace() + "/" + repo.Name()
 }
 
-func (c commitCursor) encode() contracts.PageCursor {
-	return contracts.PageCursor(strings.Join([]string{
+func (c commitCursor) encode() forge.PageCursor {
+	return forge.PageCursor(strings.Join([]string{
 		c.repo,
 		strconv.Itoa(c.number),
 		c.base.String(),
@@ -64,11 +64,11 @@ func (c commitCursor) encode() contracts.PageCursor {
 	}, ":"))
 }
 
-func (c commitCursor) belongsTo(ref contracts.PullRequestRef) bool {
+func (c commitCursor) belongsTo(ref forge.PullRequestRef) bool {
 	return strings.EqualFold(c.repo, commitRepoKey(ref.Repo())) && c.number == ref.Number()
 }
 
-func parseCommitCursor(cursor contracts.PageCursor) (commitCursor, error) {
+func parseCommitCursor(cursor forge.PageCursor) (commitCursor, error) {
 	fields := strings.Split(string(cursor), ":")
 	if len(fields) != commitCursorFields {
 		return commitCursor{}, fmt.Errorf("%q: %w", cursor, errInvalidCursor)
@@ -77,15 +77,15 @@ func parseCommitCursor(cursor contracts.PageCursor) (commitCursor, error) {
 	if err != nil {
 		return commitCursor{}, fmt.Errorf("%q: %w", cursor, err)
 	}
-	base, err := contracts.ParseCommitSHA(fields[2])
+	base, err := forge.ParseCommitSHA(fields[2])
 	if err != nil {
 		return commitCursor{}, fmt.Errorf("%q: %w", cursor, errInvalidCursor)
 	}
-	head, err := contracts.ParseCommitSHA(fields[3])
+	head, err := forge.ParseCommitSHA(fields[3])
 	if err != nil {
 		return commitCursor{}, fmt.Errorf("%q: %w", cursor, errInvalidCursor)
 	}
-	limit, err := cursorNumber(fields[4], 1, contracts.MaxPageLimit)
+	limit, err := cursorNumber(fields[4], 1, forge.MaxPageLimit)
 	if err != nil {
 		return commitCursor{}, fmt.Errorf("%q: %w", cursor, err)
 	}
@@ -108,22 +108,22 @@ func cursorNumber(text string, least, most int) (int, error) {
 	return number, nil
 }
 
-func (f *forge) PullRequestCommits(ctx context.Context, ref contracts.PullRequestRef, page contracts.PageRequest) (contracts.Page[contracts.PullRequestCommit], error) {
+func (f *account) PullRequestCommits(ctx context.Context, ref forge.PullRequestRef, page forge.PageRequest) (forge.Page[forge.PullRequestCommit], error) {
 	if err := f.checkRepo(ref.Repo()); err != nil {
-		return contracts.Page[contracts.PullRequestCommit]{}, err
+		return forge.Page[forge.PullRequestCommit]{}, err
 	}
 	limit, err := pageLimit(page)
 	if err != nil {
-		return contracts.Page[contracts.PullRequestCommit]{}, err
+		return forge.Page[forge.PullRequestCommit]{}, err
 	}
 	cursor, err := f.commitCursorFor(ctx, ref, page, limit)
 	if err != nil {
-		return contracts.Page[contracts.PullRequestCommit]{}, err
+		return forge.Page[forge.PullRequestCommit]{}, err
 	}
 	return f.commitPage(ctx, ref.Repo(), cursor)
 }
 
-func (f *forge) commitCursorFor(ctx context.Context, ref contracts.PullRequestRef, page contracts.PageRequest, limit int) (commitCursor, error) {
+func (f *account) commitCursorFor(ctx context.Context, ref forge.PullRequestRef, page forge.PageRequest, limit int) (commitCursor, error) {
 	if page.Cursor != "" {
 		cursor, err := parseCommitCursor(page.Cursor)
 		if err != nil {
@@ -141,18 +141,18 @@ func (f *forge) commitCursorFor(ctx context.Context, ref contracts.PullRequestRe
 	if err != nil {
 		return commitCursor{}, err
 	}
-	base, err := contracts.ParseCommitSHA(pull.wire.Base.SHA)
+	base, err := forge.ParseCommitSHA(pull.wire.Base.SHA)
 	if err != nil {
 		return commitCursor{}, fmt.Errorf("pull request base: %w", err)
 	}
-	head, err := contracts.ParseCommitSHA(pull.wire.Head.SHA)
+	head, err := forge.ParseCommitSHA(pull.wire.Head.SHA)
 	if err != nil {
 		return commitCursor{}, fmt.Errorf("pull request head: %w", err)
 	}
 	return commitCursor{repo: commitRepoKey(ref.Repo()), number: ref.Number(), base: base, head: head, limit: limit, page: 1}, nil
 }
 
-func (f *forge) commitPage(ctx context.Context, repo contracts.ForgeRepoRef, cursor commitCursor) (contracts.Page[contracts.PullRequestCommit], error) {
+func (f *account) commitPage(ctx context.Context, repo forge.RepoRef, cursor commitCursor) (forge.Page[forge.PullRequestCommit], error) {
 	values := url.Values{}
 	values.Set("per_page", strconv.Itoa(cursor.limit))
 	values.Set("page", strconv.Itoa(cursor.page))
@@ -160,7 +160,7 @@ func (f *forge) commitPage(ctx context.Context, repo contracts.ForgeRepoRef, cur
 	spec := request{method: http.MethodGet, target: f.repoURL(repo, values, "compare", comparison)}
 	var wire comparisonWire
 	var links pageLinks
-	exchangeErr := f.exchange(ctx, spec, func(_ contracts.ForgeToken, resp *http.Response) error {
+	exchangeErr := f.exchange(ctx, spec, func(_ forge.Token, resp *http.Response) error {
 		if err := decodeJSON(resp.Body, &wire); err != nil {
 			return err
 		}
@@ -169,42 +169,42 @@ func (f *forge) commitPage(ctx context.Context, repo contracts.ForgeRepoRef, cur
 		return err
 	})
 	if exchangeErr != nil {
-		return contracts.Page[contracts.PullRequestCommit]{}, exchangeErr
+		return forge.Page[forge.PullRequestCommit]{}, exchangeErr
 	}
 	if wire.TotalCommits >= compareCommitCap {
-		return contracts.Page[contracts.PullRequestCommit]{}, fmt.Errorf("comparison counts %d commits, at the compare API cap of %d: %w", wire.TotalCommits, compareCommitCap, errCommitListingCapped)
+		return forge.Page[forge.PullRequestCommit]{}, fmt.Errorf("comparison counts %d commits, at the compare API cap of %d: %w", wire.TotalCommits, compareCommitCap, errCommitListingCapped)
 	}
 	items, err := commitsOf(wire.Commits)
 	if err != nil {
-		return contracts.Page[contracts.PullRequestCommit]{}, err
+		return forge.Page[forge.PullRequestCommit]{}, err
 	}
 	if cursor.seen > wire.TotalCommits || len(items) > wire.TotalCommits-cursor.seen {
-		return contracts.Page[contracts.PullRequestCommit]{}, fmt.Errorf("%d commits listed after %d of %d counted: %w", len(items), cursor.seen, wire.TotalCommits, errCommitListingIncomplete)
+		return forge.Page[forge.PullRequestCommit]{}, fmt.Errorf("%d commits listed after %d of %d counted: %w", len(items), cursor.seen, wire.TotalCommits, errCommitListingIncomplete)
 	}
 	listed := cursor.seen + len(items)
 	if links.next == 0 {
 		if listed != wire.TotalCommits {
-			return contracts.Page[contracts.PullRequestCommit]{}, fmt.Errorf("%d commits listed of %d counted: %w", listed, wire.TotalCommits, errCommitListingIncomplete)
+			return forge.Page[forge.PullRequestCommit]{}, fmt.Errorf("%d commits listed of %d counted: %w", listed, wire.TotalCommits, errCommitListingIncomplete)
 		}
-		return contracts.Page[contracts.PullRequestCommit]{Items: items}, nil
+		return forge.Page[forge.PullRequestCommit]{Items: items}, nil
 	}
 	if len(items) == 0 {
-		return contracts.Page[contracts.PullRequestCommit]{}, fmt.Errorf("page %d holds no commit but names a next page: %w", cursor.page, errCommitListingIncomplete)
+		return forge.Page[forge.PullRequestCommit]{}, fmt.Errorf("page %d holds no commit but names a next page: %w", cursor.page, errCommitListingIncomplete)
 	}
 	next := cursor
 	next.page = links.next
 	next.seen = listed
-	return contracts.Page[contracts.PullRequestCommit]{Items: items, Next: next.encode()}, nil
+	return forge.Page[forge.PullRequestCommit]{Items: items, Next: next.encode()}, nil
 }
 
-func commitsOf(wires []commitWire) ([]contracts.PullRequestCommit, error) {
-	items := make([]contracts.PullRequestCommit, 0, len(wires))
+func commitsOf(wires []commitWire) ([]forge.PullRequestCommit, error) {
+	items := make([]forge.PullRequestCommit, 0, len(wires))
 	for _, wire := range wires {
-		sha, err := contracts.ParseCommitSHA(wire.SHA)
+		sha, err := forge.ParseCommitSHA(wire.SHA)
 		if err != nil {
 			return nil, fmt.Errorf("pull request commit: %w", err)
 		}
-		commit, err := contracts.NewPullRequestCommit(sha, wire.Commit.Message, wire.Commit.Author.Name, time.Time(wire.Commit.Author.Date))
+		commit, err := forge.NewPullRequestCommit(sha, wire.Commit.Message, wire.Commit.Author.Name, time.Time(wire.Commit.Author.Date))
 		if err != nil {
 			return nil, fmt.Errorf("pull request commit %s: %w", sha, err)
 		}

@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const threadsJSON = `{"repository":{"pullRequest":{"reviewThreads":{
@@ -54,11 +54,11 @@ const threadDeletedMidwayJSON = `{"repository":{"pullRequest":{"reviewThreads":{
 func TestReviewThreadsMapsCommentsAndAuthors(t *testing.T) {
 	var seen sentGraphQL
 	f, _ := newTestForge(t, graphQLHandler(t, &seen, json.RawMessage(threadsJSON)))
-	ref, err := contracts.NewPullRequestRef(testRepo(t), 5)
+	ref, err := forge.NewPullRequestRef(testRepo(t), 5)
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := f.ReviewThreads(t.Context(), ref, contracts.PageRequest{Cursor: "t1"})
+	page, err := f.ReviewThreads(t.Context(), ref, forge.PageRequest{Cursor: "t1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestReviewThreadsMapsCommentsAndAuthors(t *testing.T) {
 		t.Fatalf("comments = %d, want 2", len(first.Comments))
 	}
 	member := first.Comments[0]
-	if member.Author.Login != "reviewer" || member.Author.ID != 42 || member.Author.Bot || member.Author.Association != contracts.AssociationMember {
+	if member.Author.Login != "reviewer" || member.Author.ID != 42 || member.Author.Bot || member.Author.Association != forge.AssociationMember {
 		t.Errorf("user comment author = %+v", member.Author)
 	}
 	if member.Body != "fix this" || member.CreatedAt.IsZero() {
@@ -90,7 +90,7 @@ func TestReviewThreadsMapsCommentsAndAuthors(t *testing.T) {
 
 func TestReviewThreadLineFallsBackToOriginalLine(t *testing.T) {
 	f, _ := newTestForge(t, graphQLHandler(t, nil, json.RawMessage(threadsJSON)))
-	page, err := f.ReviewThreads(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{})
+	page, err := f.ReviewThreads(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestReviewThreadsReadsEveryCommentPage(t *testing.T) {
 		graphQLData(t, w, json.RawMessage(threadWithTwoCommentPagesJSON))
 	})
 	f, _ := newTestForge(t, handler)
-	page, err := f.ReviewThreads(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{})
+	page, err := f.ReviewThreads(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestReviewThreadsRefusesThreadPastCommentPageLimit(t *testing.T) {
 		graphQLData(t, w, json.RawMessage(endlessCommentPageJSON))
 	})
 	f, _ := newTestForge(t, handler)
-	_, err := f.ReviewThreads(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{})
+	_, err := f.ReviewThreads(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{})
 	if !errors.Is(err, errTooManyCommentPages) {
 		t.Fatalf("err = %v, want errTooManyCommentPages", err)
 	}
@@ -172,7 +172,7 @@ func TestReviewThreadsSkipsThreadDeletedBetweenPages(t *testing.T) {
 		graphQLData(t, w, json.RawMessage(threadDeletedMidwayJSON))
 	})
 	f, _ := newTestForge(t, handler)
-	page, err := f.ReviewThreads(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{})
+	page, err := f.ReviewThreads(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{})
 	if err != nil {
 		t.Fatalf("err = %v, want the listing to survive a thread deleted midway", err)
 	}
@@ -198,7 +198,7 @@ func TestReviewThreadsRefusesLaterPageOfNodeThatIsNotAThread(t *testing.T) {
 		graphQLData(t, w, json.RawMessage(threadWithTwoCommentPagesJSON))
 	})
 	f, _ := newTestForge(t, handler)
-	_, err := f.ReviewThreads(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{})
+	_, err := f.ReviewThreads(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{})
 	if !errors.Is(err, errUnexpectedValue) {
 		t.Fatalf("err = %v, want errUnexpectedValue for a node that is not a review thread", err)
 	}
@@ -207,14 +207,14 @@ func TestReviewThreadsRefusesLaterPageOfNodeThatIsNotAThread(t *testing.T) {
 func TestReviewThreadsRefusesBadLimit(t *testing.T) {
 	f, _ := newTestForge(t, http.NewServeMux())
 	ref := mustPullRef(t, testRepo(t))
-	if _, err := f.ReviewThreads(t.Context(), ref, contracts.PageRequest{Limit: 500}); !errors.Is(err, contracts.ErrInvalidPageLimit) {
+	if _, err := f.ReviewThreads(t.Context(), ref, forge.PageRequest{Limit: 500}); !errors.Is(err, forge.ErrInvalidPageLimit) {
 		t.Fatalf("err = %v, want ErrInvalidPageLimit", err)
 	}
 }
 
 func TestReviewThreadsMissingPullRequestIsNotFound(t *testing.T) {
 	f, _ := newTestForge(t, graphQLHandler(t, nil, json.RawMessage(`{"repository":{"pullRequest":null}}`)))
-	if _, err := f.ReviewThreads(t.Context(), mustPullRef(t, testRepo(t)), contracts.PageRequest{}); !errors.Is(err, contracts.ErrForgeNotFound) {
+	if _, err := f.ReviewThreads(t.Context(), mustPullRef(t, testRepo(t)), forge.PageRequest{}); !errors.Is(err, forge.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrForgeNotFound", err)
 	}
 }
@@ -222,7 +222,7 @@ func TestReviewThreadsMissingPullRequestIsNotFound(t *testing.T) {
 func TestReplyToThreadSendsMutation(t *testing.T) {
 	var seen sentGraphQL
 	f, _ := newTestForge(t, graphQLHandler(t, &seen, json.RawMessage(`{"addPullRequestReviewThreadReply":{"comment":{"id":"C1"}}}`)))
-	thread, err := contracts.NewThreadRef(mustPullRef(t, testRepo(t)), "T1")
+	thread, err := forge.NewThreadRef(mustPullRef(t, testRepo(t)), "T1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,11 +246,11 @@ func TestReplyToThreadMapsNotFoundError(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, map[string]any{"errors": []map[string]string{{"type": "NOT_FOUND", "message": "gone"}}})
 	})
 	f, _ := newTestForge(t, handler)
-	thread, err := contracts.NewThreadRef(mustPullRef(t, testRepo(t)), "T1")
+	thread, err := forge.NewThreadRef(mustPullRef(t, testRepo(t)), "T1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.ReplyToThread(t.Context(), thread, "x"); !errors.Is(err, contracts.ErrForgeNotFound) {
+	if err := f.ReplyToThread(t.Context(), thread, "x"); !errors.Is(err, forge.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrForgeNotFound", err)
 	}
 }
@@ -260,19 +260,19 @@ func TestGraphQLErrorOtherTypeIsNotNotFound(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, map[string]any{"errors": []map[string]string{{"type": "FORBIDDEN", "message": "no"}}})
 	})
 	f, _ := newTestForge(t, handler)
-	thread, err := contracts.NewThreadRef(mustPullRef(t, testRepo(t)), "T1")
+	thread, err := forge.NewThreadRef(mustPullRef(t, testRepo(t)), "T1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	err = f.ReplyToThread(t.Context(), thread, "x")
-	if err == nil || errors.Is(err, contracts.ErrForgeNotFound) {
+	if err == nil || errors.Is(err, forge.ErrNotFound) {
 		t.Fatalf("err = %v, want a non-NOT_FOUND GraphQL error", err)
 	}
 }
 
-func assertGhostAuthor(t *testing.T, resolved contracts.ReviewThread) {
+func assertGhostAuthor(t *testing.T, resolved forge.ReviewThread) {
 	t.Helper()
-	if !resolved.Resolved || resolved.Comments[0].Author.Login != "" || resolved.Comments[0].Author.Association != contracts.AssociationFirstTimer {
+	if !resolved.Resolved || resolved.Comments[0].Author.Login != "" || resolved.Comments[0].Author.Association != forge.AssociationFirstTimer {
 		t.Errorf("resolved thread with ghost author = %+v", resolved)
 	}
 }

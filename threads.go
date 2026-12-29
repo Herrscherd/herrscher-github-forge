@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const maxCommentPages = 20
@@ -97,7 +97,7 @@ type commentNodeWire struct {
 	} `json:"author"`
 }
 
-func (c commentNodeWire) toComment() contracts.ReviewComment {
+func (c commentNodeWire) toComment() forge.ReviewComment {
 	var author actorWire
 	typename := ""
 	if c.Author != nil {
@@ -105,7 +105,7 @@ func (c commentNodeWire) toComment() contracts.ReviewComment {
 		typename = c.Author.Typename
 	}
 	author.Type = typename
-	return contracts.ReviewComment{
+	return forge.ReviewComment{
 		Author:    author.forgeActor(c.AuthorAssociation),
 		Body:      c.Body,
 		CreatedAt: c.CreatedAt,
@@ -122,15 +122,15 @@ func (n threadNodeWire) line() int {
 	return 0
 }
 
-func toComments(nodes []commentNodeWire) []contracts.ReviewComment {
-	comments := make([]contracts.ReviewComment, 0, len(nodes))
+func toComments(nodes []commentNodeWire) []forge.ReviewComment {
+	comments := make([]forge.ReviewComment, 0, len(nodes))
 	for _, node := range nodes {
 		comments = append(comments, node.toComment())
 	}
 	return comments
 }
 
-func (f *forge) allComments(ctx context.Context, threadID string, first threadCommentsWire) ([]commentNodeWire, bool, error) {
+func (f *account) allComments(ctx context.Context, threadID string, first threadCommentsWire) ([]commentNodeWire, bool, error) {
 	nodes := slices.Clone(first.Nodes)
 	page := first.PageInfo
 	for pages := 1; page.HasNextPage; pages++ {
@@ -154,12 +154,12 @@ func (f *forge) allComments(ctx context.Context, threadID string, first threadCo
 	return nodes, true, nil
 }
 
-func (f *forge) threadOf(ctx context.Context, node threadNodeWire) (contracts.ReviewThread, bool, error) {
+func (f *account) threadOf(ctx context.Context, node threadNodeWire) (forge.ReviewThread, bool, error) {
 	nodes, found, err := f.allComments(ctx, node.ID, node.Comments)
 	if err != nil || !found {
-		return contracts.ReviewThread{}, false, err
+		return forge.ReviewThread{}, false, err
 	}
-	return contracts.ReviewThread{
+	return forge.ReviewThread{
 		ID:       node.ID,
 		Path:     node.Path,
 		Line:     node.line(),
@@ -168,13 +168,13 @@ func (f *forge) threadOf(ctx context.Context, node threadNodeWire) (contracts.Re
 	}, true, nil
 }
 
-func (f *forge) ReviewThreads(ctx context.Context, ref contracts.PullRequestRef, page contracts.PageRequest) (contracts.Page[contracts.ReviewThread], error) {
+func (f *account) ReviewThreads(ctx context.Context, ref forge.PullRequestRef, page forge.PageRequest) (forge.Page[forge.ReviewThread], error) {
 	if err := f.checkRepo(ref.Repo()); err != nil {
-		return contracts.Page[contracts.ReviewThread]{}, err
+		return forge.Page[forge.ReviewThread]{}, err
 	}
 	limit, err := pageLimit(page)
 	if err != nil {
-		return contracts.Page[contracts.ReviewThread]{}, err
+		return forge.Page[forge.ReviewThread]{}, err
 	}
 	variables := map[string]any{
 		"owner":       ref.Repo().Namespace(),
@@ -185,26 +185,26 @@ func (f *forge) ReviewThreads(ctx context.Context, ref contracts.PullRequestRef,
 	}
 	var response threadsResponse
 	if err := f.graphQL(ctx, reviewThreadsQuery, variables, &response); err != nil {
-		return contracts.Page[contracts.ReviewThread]{}, err
+		return forge.Page[forge.ReviewThread]{}, err
 	}
 	if response.Repository == nil || response.Repository.PullRequest == nil {
-		return contracts.Page[contracts.ReviewThread]{}, fmt.Errorf("pull request %d of %s: %w", ref.Number(), ref.Repo(), contracts.ErrForgeNotFound)
+		return forge.Page[forge.ReviewThread]{}, fmt.Errorf("pull request %d of %s: %w", ref.Number(), ref.Repo(), forge.ErrNotFound)
 	}
 	listing := response.Repository.PullRequest.ReviewThreads
-	items := make([]contracts.ReviewThread, 0, len(listing.Nodes))
+	items := make([]forge.ReviewThread, 0, len(listing.Nodes))
 	for _, node := range listing.Nodes {
 		thread, found, err := f.threadOf(ctx, node)
 		if err != nil {
-			return contracts.Page[contracts.ReviewThread]{}, err
+			return forge.Page[forge.ReviewThread]{}, err
 		}
 		if found {
 			items = append(items, thread)
 		}
 	}
-	return contracts.Page[contracts.ReviewThread]{Items: items, Next: listing.PageInfo.cursor()}, nil
+	return forge.Page[forge.ReviewThread]{Items: items, Next: listing.PageInfo.cursor()}, nil
 }
 
-func (f *forge) ReplyToThread(ctx context.Context, thread contracts.ThreadRef, body string) error {
+func (f *account) ReplyToThread(ctx context.Context, thread forge.ThreadRef, body string) error {
 	if err := f.checkRepo(thread.PullRequest().Repo()); err != nil {
 		return err
 	}
@@ -219,14 +219,14 @@ type pageInfoWire struct {
 	EndCursor   string `json:"endCursor"`
 }
 
-func (p pageInfoWire) cursor() contracts.PageCursor {
+func (p pageInfoWire) cursor() forge.PageCursor {
 	if !p.HasNextPage {
 		return ""
 	}
-	return contracts.PageCursor(p.EndCursor)
+	return forge.PageCursor(p.EndCursor)
 }
 
-func (f *forge) ResolveThread(ctx context.Context, thread contracts.ThreadRef) error {
+func (f *account) ResolveThread(ctx context.Context, thread forge.ThreadRef) error {
 	if err := f.checkRepo(thread.PullRequest().Repo()); err != nil {
 		return err
 	}

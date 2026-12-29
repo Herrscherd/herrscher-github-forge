@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const (
@@ -16,13 +16,13 @@ const (
 
 type revisionState struct {
 	pull    string
-	head    contracts.CommitSHA
+	head    forge.CommitSHA
 	checks  listingState
 	status  listingState
 	reviews listingState
 }
 
-func (s revisionState) revision() contracts.Revision {
+func (s revisionState) revision() forge.Revision {
 	fields := []string{
 		revisionVersion,
 		"pr=" + url.QueryEscape(s.pull),
@@ -31,10 +31,10 @@ func (s revisionState) revision() contracts.Revision {
 		"status=" + s.status.encode(),
 		"reviews=" + s.reviews.encode(),
 	}
-	return contracts.Revision(strings.Join(fields, ";"))
+	return forge.Revision(strings.Join(fields, ";"))
 }
 
-func parseRevision(text contracts.Revision) (revisionState, error) {
+func parseRevision(text forge.Revision) (revisionState, error) {
 	keys := [...]string{"pr", "head", "checks", "status", "reviews"}
 	fields := strings.Split(string(text), ";")
 	if len(fields) != len(keys)+1 || fields[0] != revisionVersion {
@@ -71,7 +71,7 @@ func parseRevision(text contracts.Revision) (revisionState, error) {
 	return revisionState{pull: pull, head: head, checks: checks, status: status, reviews: reviews}, nil
 }
 
-func unreadableRevision(text contracts.Revision, cause error) error {
+func unreadableRevision(text forge.Revision, cause error) error {
 	if cause == nil {
 		return fmt.Errorf("revision %s: %w", quotedValue(string(text)), errUnreadableRevision)
 	}
@@ -86,18 +86,18 @@ func keyedField(field, key string) (string, error) {
 	return value, nil
 }
 
-func headText(head contracts.CommitSHA) string {
-	if head == (contracts.CommitSHA{}) {
+func headText(head forge.CommitSHA) string {
+	if head == (forge.CommitSHA{}) {
 		return ""
 	}
 	return head.String()
 }
 
-func parseHead(text string) (contracts.CommitSHA, error) {
+func parseHead(text string) (forge.CommitSHA, error) {
 	if text == "" {
-		return contracts.CommitSHA{}, nil
+		return forge.CommitSHA{}, nil
 	}
-	return contracts.ParseCommitSHA(text)
+	return forge.ParseCommitSHA(text)
 }
 
 func (s listingState) encode() string {

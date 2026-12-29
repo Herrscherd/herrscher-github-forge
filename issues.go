@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const (
@@ -42,20 +42,20 @@ type issueWire struct {
 	PullRequest       *struct{}   `json:"pull_request"`
 }
 
-func (i issueWire) toIssue(repo contracts.ForgeRepoRef) (contracts.Issue, error) {
-	ref, err := contracts.NewIssueRef(repo, i.Number)
+func (i issueWire) toIssue(repo forge.RepoRef) (forge.Issue, error) {
+	ref, err := forge.NewIssueRef(repo, i.Number)
 	if err != nil {
-		return contracts.Issue{}, fmt.Errorf("issue %d: %w", i.Number, err)
+		return forge.Issue{}, fmt.Errorf("issue %d: %w", i.Number, err)
 	}
 	state, err := issueStateOf(i.State)
 	if err != nil {
-		return contracts.Issue{}, err
+		return forge.Issue{}, err
 	}
 	labels := make([]string, 0, len(i.Labels))
 	for _, label := range i.Labels {
 		labels = append(labels, label.Name)
 	}
-	return contracts.Issue{
+	return forge.Issue{
 		Ref:           ref,
 		Title:         i.Title,
 		Body:          i.Body,
@@ -70,67 +70,67 @@ func (i issueWire) toIssue(repo contracts.ForgeRepoRef) (contracts.Issue, error)
 	}, nil
 }
 
-func assigneesOf(wires []actorWire) []contracts.ForgeActor {
-	actors := make([]contracts.ForgeActor, 0, len(wires))
+func assigneesOf(wires []actorWire) []forge.Actor {
+	actors := make([]forge.Actor, 0, len(wires))
 	for _, wire := range wires {
 		actors = append(actors, wire.forgeActor(""))
 	}
 	return actors
 }
 
-func issueStateOf(text string) (contracts.IssueState, error) {
+func issueStateOf(text string) (forge.IssueState, error) {
 	switch text {
 	case issueStateOpen:
-		return contracts.IssueOpen, nil
+		return forge.IssueOpen, nil
 	case issueStateClosed:
-		return contracts.IssueClosed, nil
+		return forge.IssueClosed, nil
 	}
-	return contracts.IssueStateUnknown, fmt.Errorf("%q: %w", text, errUnknownIssueState)
+	return forge.IssueStateUnknown, fmt.Errorf("%q: %w", text, errUnknownIssueState)
 }
 
-func issueStateName(state contracts.IssueState) (string, error) {
+func issueStateName(state forge.IssueState) (string, error) {
 	switch state {
-	case contracts.IssueOpen:
+	case forge.IssueOpen:
 		return issueStateOpen, nil
-	case contracts.IssueClosed:
+	case forge.IssueClosed:
 		return issueStateClosed, nil
-	case contracts.IssueStateUnknown:
+	case forge.IssueStateUnknown:
 	}
 	return "", fmt.Errorf("%s: %w", state, errUnknownIssueState)
 }
 
-func issueSortName(sort contracts.IssueSort) string {
+func issueSortName(sort forge.IssueSort) string {
 	switch sort {
-	case contracts.IssueSortCreated:
+	case forge.IssueSortCreated:
 		return issueSortCreated
-	case contracts.IssueSortUpdated:
+	case forge.IssueSortUpdated:
 		return issueSortUpdated
-	case contracts.IssueSortDefault:
+	case forge.IssueSortDefault:
 	}
 	return ""
 }
 
-func sortDirectionName(direction contracts.SortDirection) string {
+func sortDirectionName(direction forge.SortDirection) string {
 	switch direction {
-	case contracts.SortAscending:
+	case forge.SortAscending:
 		return sortAscending
-	case contracts.SortDescending:
+	case forge.SortDescending:
 		return sortDescending
-	case contracts.SortDirectionDefault:
+	case forge.SortDirectionDefault:
 	}
 	return ""
 }
 
-func (f *forge) Issue(ctx context.Context, ref contracts.IssueRef) (contracts.Issue, error) {
+func (f *account) Issue(ctx context.Context, ref forge.IssueRef) (forge.Issue, error) {
 	if err := f.checkRepo(ref.Repo()); err != nil {
-		return contracts.Issue{}, err
+		return forge.Issue{}, err
 	}
 	var wire issueWire
 	if err := f.getJSON(ctx, f.repoURL(ref.Repo(), nil, "issues", strconv.Itoa(ref.Number())), &wire); err != nil {
-		return contracts.Issue{}, err
+		return forge.Issue{}, err
 	}
 	if wire.PullRequest != nil {
-		return contracts.Issue{}, fmt.Errorf("issue %d of %s: %w: %w", ref.Number(), ref.Repo(), ErrNamesPullRequest, contracts.ErrForgeNotFound)
+		return forge.Issue{}, fmt.Errorf("issue %d of %s: %w: %w", ref.Number(), ref.Repo(), ErrNamesPullRequest, forge.ErrNotFound)
 	}
 	return wire.toIssue(ref.Repo())
 }
@@ -138,17 +138,17 @@ func (f *forge) Issue(ctx context.Context, ref contracts.IssueRef) (contracts.Is
 func checkLabels(labels []string) error {
 	for _, label := range labels {
 		if strings.Contains(label, ",") {
-			return fmt.Errorf("label %q: %w: %w", label, ErrInvalidLabel, contracts.ErrUnsupportedIssueFilter)
+			return fmt.Errorf("label %q: %w: %w", label, ErrInvalidLabel, forge.ErrUnsupportedIssueFilter)
 		}
 		if strings.TrimSpace(label) == "" {
-			return fmt.Errorf("label %q is empty: %w: %w", label, ErrInvalidLabel, contracts.ErrUnsupportedIssueFilter)
+			return fmt.Errorf("label %q is empty: %w: %w", label, ErrInvalidLabel, forge.ErrUnsupportedIssueFilter)
 		}
 	}
 	return nil
 }
 
-func issuesOf(wires []issueWire, repo contracts.ForgeRepoRef, updatedSince time.Time) ([]contracts.Issue, error) {
-	items := make([]contracts.Issue, 0, len(wires))
+func issuesOf(wires []issueWire, repo forge.RepoRef, updatedSince time.Time) ([]forge.Issue, error) {
+	items := make([]forge.Issue, 0, len(wires))
 	secondBound := updatedSince.Truncate(time.Second)
 	for index := range wires {
 		issue, err := wires[index].toIssue(repo)
@@ -163,7 +163,7 @@ func issuesOf(wires []issueWire, repo contracts.ForgeRepoRef, updatedSince time.
 	return items, nil
 }
 
-func (f *forge) issuesURL(repo contracts.ForgeRepoRef, query contracts.IssueQuery, limit, number int) (*url.URL, error) {
+func (f *account) issuesURL(repo forge.RepoRef, query forge.IssueQuery, limit, number int) (*url.URL, error) {
 	state, err := issueStateName(query.Listed())
 	if err != nil {
 		return nil, err
@@ -193,28 +193,28 @@ func (f *forge) issuesURL(repo contracts.ForgeRepoRef, query contracts.IssueQuer
 	return f.repoURL(repo, values, "issues"), nil
 }
 
-func (f *forge) Issues(ctx context.Context, repo contracts.ForgeRepoRef, query contracts.IssueQuery, page contracts.PageRequest) (contracts.Page[contracts.Issue], error) {
+func (f *account) Issues(ctx context.Context, repo forge.RepoRef, query forge.IssueQuery, page forge.PageRequest) (forge.Page[forge.Issue], error) {
 	listing, err := f.IssuesSince(ctx, repo, query, page, "")
 	if err != nil {
-		return contracts.Page[contracts.Issue]{}, err
+		return forge.Page[forge.Issue]{}, err
 	}
 	return listing.Page, nil
 }
 
-func (f *forge) IssuesSince(ctx context.Context, repo contracts.ForgeRepoRef, query contracts.IssueQuery, page contracts.PageRequest, since contracts.Revision) (contracts.IssueListing, error) {
+func (f *account) IssuesSince(ctx context.Context, repo forge.RepoRef, query forge.IssueQuery, page forge.PageRequest, since forge.Revision) (forge.IssueListing, error) {
 	if err := f.checkRepo(repo); err != nil {
-		return contracts.IssueListing{}, err
+		return forge.IssueListing{}, err
 	}
 	if err := query.Validate(); err != nil {
-		return contracts.IssueListing{}, err
+		return forge.IssueListing{}, err
 	}
 	spec, err := f.issuesRequest(repo, query, page, since)
 	if err != nil {
-		return contracts.IssueListing{}, err
+		return forge.IssueListing{}, err
 	}
-	var listing contracts.IssueListing
+	var listing forge.IssueListing
 	unchanged := false
-	exchangeErr := f.exchange(ctx, spec, func(_ contracts.ForgeToken, resp *http.Response) error {
+	exchangeErr := f.exchange(ctx, spec, func(_ forge.Token, resp *http.Response) error {
 		if resp.StatusCode == http.StatusNotModified {
 			unchanged = true
 			return nil
@@ -224,15 +224,15 @@ func (f *forge) IssuesSince(ctx context.Context, repo contracts.ForgeRepoRef, qu
 		return err
 	})
 	if exchangeErr != nil {
-		return contracts.IssueListing{}, exchangeErr
+		return forge.IssueListing{}, exchangeErr
 	}
 	if unchanged {
-		return contracts.IssueListing{}, fmt.Errorf("issues of %s: %w", repo, contracts.ErrForgeNotModified)
+		return forge.IssueListing{}, fmt.Errorf("issues of %s: %w", repo, forge.ErrNotModified)
 	}
 	return listing, nil
 }
 
-func (f *forge) issuesRequest(repo contracts.ForgeRepoRef, query contracts.IssueQuery, page contracts.PageRequest, since contracts.Revision) (request, error) {
+func (f *account) issuesRequest(repo forge.RepoRef, query forge.IssueQuery, page forge.PageRequest, since forge.Revision) (request, error) {
 	limit, err := pageLimit(page)
 	if err != nil {
 		return request{}, err
@@ -246,28 +246,28 @@ func (f *forge) issuesRequest(repo contracts.ForgeRepoRef, query contracts.Issue
 		return request{}, err
 	}
 	spec := request{method: http.MethodGet, target: target}
-	if etag, bound := contracts.IssueListingETag(since, repo, query, page); bound {
+	if etag, bound := forge.IssueListingETag(since, repo, query, page); bound {
 		spec.ifNoneMatch = etag
 	}
 	return spec, nil
 }
 
-func decodeIssueListing(resp *http.Response, repo contracts.ForgeRepoRef, query contracts.IssueQuery, page contracts.PageRequest) (contracts.IssueListing, error) {
+func decodeIssueListing(resp *http.Response, repo forge.RepoRef, query forge.IssueQuery, page forge.PageRequest) (forge.IssueListing, error) {
 	var wires []issueWire
 	if err := decodeJSON(resp.Body, &wires); err != nil {
-		return contracts.IssueListing{}, err
+		return forge.IssueListing{}, err
 	}
 	items, err := issuesOf(wires, repo, query.UpdatedSince)
 	if err != nil {
-		return contracts.IssueListing{}, err
+		return forge.IssueListing{}, err
 	}
 	next, err := nextPageCursor(resp.Header.Get(headerLink))
 	if err != nil {
-		return contracts.IssueListing{}, err
+		return forge.IssueListing{}, err
 	}
-	return contracts.IssueListing{
-		Page:     contracts.Page[contracts.Issue]{Items: items, Next: next},
-		Revision: contracts.IssueListingRevision(repo, query, page, resp.Header.Get(headerETag)),
+	return forge.IssueListing{
+		Page:     forge.Page[forge.Issue]{Items: items, Next: next},
+		Revision: forge.IssueListingRevision(repo, query, page, resp.Header.Get(headerETag)),
 	}, nil
 }
 
@@ -281,20 +281,20 @@ type commentWire struct {
 	Body string `json:"body"`
 }
 
-func (f *forge) OpenIssue(ctx context.Context, draft contracts.IssueDraft) (contracts.Issue, error) {
+func (f *account) OpenIssue(ctx context.Context, draft forge.IssueDraft) (forge.Issue, error) {
 	if err := f.checkRepo(draft.Repo); err != nil {
-		return contracts.Issue{}, err
+		return forge.Issue{}, err
 	}
 	if strings.TrimSpace(draft.Title) == "" {
-		return contracts.Issue{}, contracts.ErrEmptyIssueTitle
+		return forge.Issue{}, forge.ErrEmptyIssueTitle
 	}
 	payload, err := encodeJSON(issueCreateWire{Title: draft.Title, Body: draft.Body, Labels: draft.Labels})
 	if err != nil {
-		return contracts.Issue{}, err
+		return forge.Issue{}, err
 	}
 	spec := request{method: http.MethodPost, target: f.repoURL(draft.Repo, nil, "issues"), body: payload}
-	var opened contracts.Issue
-	exchangeErr := f.exchange(ctx, spec, func(_ contracts.ForgeToken, resp *http.Response) error {
+	var opened forge.Issue
+	exchangeErr := f.exchange(ctx, spec, func(_ forge.Token, resp *http.Response) error {
 		var wire issueWire
 		if err := decodeJSON(resp.Body, &wire); err != nil {
 			return err
@@ -309,12 +309,12 @@ func (f *forge) OpenIssue(ctx context.Context, draft contracts.IssueDraft) (cont
 	return opened, exchangeErr
 }
 
-func (f *forge) CommentOnIssue(ctx context.Context, ref contracts.IssueRef, body string) error {
+func (f *account) CommentOnIssue(ctx context.Context, ref forge.IssueRef, body string) error {
 	if err := f.checkRepo(ref.Repo()); err != nil {
 		return err
 	}
 	if strings.TrimSpace(body) == "" {
-		return contracts.ErrEmptyComment
+		return forge.ErrEmptyComment
 	}
 	if _, err := f.Issue(ctx, ref); err != nil {
 		return err
@@ -324,5 +324,5 @@ func (f *forge) CommentOnIssue(ctx context.Context, ref contracts.IssueRef, body
 		return err
 	}
 	spec := request{method: http.MethodPost, target: f.repoURL(ref.Repo(), nil, "issues", strconv.Itoa(ref.Number()), "comments"), body: payload}
-	return f.exchange(ctx, spec, func(contracts.ForgeToken, *http.Response) error { return nil })
+	return f.exchange(ctx, spec, func(forge.Token, *http.Response) error { return nil })
 }

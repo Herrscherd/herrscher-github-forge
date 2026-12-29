@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const (
@@ -43,36 +43,36 @@ func decodeRequest(t *testing.T, r *http.Request, out any) {
 	}
 }
 
-func mustReviewSubmission(t *testing.T, repo contracts.ForgeRepoRef, head contracts.CommitSHA, verdict contracts.ReviewVerdict, body string) contracts.ReviewSubmission {
+func mustReviewSubmission(t *testing.T, repo forge.RepoRef, head forge.CommitSHA, verdict forge.ReviewVerdict, body string) forge.ReviewSubmission {
 	t.Helper()
-	review, err := contracts.NewReviewSubmission(mustPullRef(t, repo), head, verdict, body)
+	review, err := forge.NewReviewSubmission(mustPullRef(t, repo), head, verdict, body)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return review
 }
 
-func mustLineComment(t *testing.T, repo contracts.ForgeRepoRef, head contracts.CommitSHA, side contracts.DiffSide) contracts.LineComment {
+func mustLineComment(t *testing.T, repo forge.RepoRef, head forge.CommitSHA, side forge.DiffSide) forge.LineComment {
 	t.Helper()
-	comment, err := contracts.NewLineComment(mustPullRef(t, repo), head, "main.go", 12, side, "rename this")
+	comment, err := forge.NewLineComment(mustPullRef(t, repo), head, "main.go", 12, side, "rename this")
 	if err != nil {
 		t.Fatal(err)
 	}
 	return comment
 }
 
-func mustMerge(t *testing.T, repo contracts.ForgeRepoRef) contracts.PullRequestMerge {
+func mustMerge(t *testing.T, repo forge.RepoRef) forge.PullRequestMerge {
 	t.Helper()
-	merge, err := contracts.NewPullRequestMerge(mustPullRef(t, repo), contracts.MergeMethodMerge, mustCommit(t))
+	merge, err := forge.NewPullRequestMerge(mustPullRef(t, repo), forge.MergeMethodMerge, mustCommit(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return merge
 }
 
-func mustThread(t *testing.T, repo contracts.ForgeRepoRef) contracts.ThreadRef {
+func mustThread(t *testing.T, repo forge.RepoRef) forge.ThreadRef {
 	t.Helper()
-	thread, err := contracts.NewThreadRef(mustPullRef(t, repo), "T1")
+	thread, err := forge.NewThreadRef(mustPullRef(t, repo), "T1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ type writeVerb struct {
 	method  string
 	path    string
 	guarded bool
-	call    func(context.Context, *forge, contracts.ForgeRepoRef, contracts.CommitSHA) error
+	call    func(context.Context, *account, forge.RepoRef, forge.CommitSHA) error
 }
 
 func writeVerbs(t *testing.T) []writeVerb {
@@ -92,19 +92,19 @@ func writeVerbs(t *testing.T) []writeVerb {
 	return []writeVerb{
 		{
 			name: "SubmitReview", method: http.MethodPost, path: testPathReviews, guarded: true,
-			call: func(ctx context.Context, f *forge, repo contracts.ForgeRepoRef, head contracts.CommitSHA) error {
-				return f.SubmitReview(ctx, mustReviewSubmission(t, repo, head, contracts.ReviewVerdictApprove, ""))
+			call: func(ctx context.Context, f *account, repo forge.RepoRef, head forge.CommitSHA) error {
+				return f.SubmitReview(ctx, mustReviewSubmission(t, repo, head, forge.ReviewVerdictApprove, ""))
 			},
 		},
 		{
 			name: "CommentOnLine", method: http.MethodPost, path: testPathComments, guarded: true,
-			call: func(ctx context.Context, f *forge, repo contracts.ForgeRepoRef, head contracts.CommitSHA) error {
-				return f.CommentOnLine(ctx, mustLineComment(t, repo, head, contracts.DiffSideRight))
+			call: func(ctx context.Context, f *account, repo forge.RepoRef, head forge.CommitSHA) error {
+				return f.CommentOnLine(ctx, mustLineComment(t, repo, head, forge.DiffSideRight))
 			},
 		},
 		{
 			name: "MergeAtHead", method: http.MethodPut, path: testPathMerge,
-			call: func(ctx context.Context, f *forge, repo contracts.ForgeRepoRef, _ contracts.CommitSHA) error {
+			call: func(ctx context.Context, f *account, repo forge.RepoRef, _ forge.CommitSHA) error {
 				return f.MergeAtHead(ctx, mustMerge(t, repo))
 			},
 		},
@@ -128,7 +128,7 @@ func (s *writeServer) record(path string) {
 	s.writes = append(s.writes, path)
 }
 
-func newWriteForge(t *testing.T, verb writeVerb, pull map[string]any, status int, answer any) (*forge, *writeServer) {
+func newWriteForge(t *testing.T, verb writeVerb, pull map[string]any, status int, answer any) (*account, *writeServer) {
 	t.Helper()
 	served := &writeServer{}
 	mux := http.NewServeMux()
@@ -164,10 +164,10 @@ func TestReviewVerbsRefuseForeignHost(t *testing.T) {
 			return f.MarkReadyForReview(t.Context(), mustPullRef(t, foreign))
 		},
 		"SubmitReview": func() error {
-			return f.SubmitReview(t.Context(), mustReviewSubmission(t, foreign, mustCommit(t), contracts.ReviewVerdictApprove, ""))
+			return f.SubmitReview(t.Context(), mustReviewSubmission(t, foreign, mustCommit(t), forge.ReviewVerdictApprove, ""))
 		},
 		"CommentOnLine": func() error {
-			return f.CommentOnLine(t.Context(), mustLineComment(t, foreign, mustCommit(t), contracts.DiffSideRight))
+			return f.CommentOnLine(t.Context(), mustLineComment(t, foreign, mustCommit(t), forge.DiffSideRight))
 		},
 		"ResolveThread": func() error {
 			return f.ResolveThread(t.Context(), mustThread(t, foreign))
@@ -177,7 +177,7 @@ func TestReviewVerbsRefuseForeignHost(t *testing.T) {
 		},
 	}
 	for name, call := range calls {
-		if err := call(); !errors.Is(err, contracts.ErrForgeWrongHost) {
+		if err := call(); !errors.Is(err, forge.ErrWrongHost) {
 			t.Errorf("%s: err = %v, want ErrForgeWrongHost", name, err)
 		}
 	}
@@ -219,13 +219,13 @@ func TestMarkReadyForReviewRefusesPullWithoutNodeID(t *testing.T) {
 
 func TestSubmitReviewSendsEventForEachVerdict(t *testing.T) {
 	tests := []struct {
-		verdict contracts.ReviewVerdict
+		verdict forge.ReviewVerdict
 		body    string
 		want    string
 	}{
-		{contracts.ReviewVerdictApprove, "", "APPROVE"},
-		{contracts.ReviewVerdictRequestChanges, "rename the fields", "REQUEST_CHANGES"},
-		{contracts.ReviewVerdictComment, "looks good so far", "COMMENT"},
+		{forge.ReviewVerdictApprove, "", "APPROVE"},
+		{forge.ReviewVerdictRequestChanges, "rename the fields", "REQUEST_CHANGES"},
+		{forge.ReviewVerdictComment, "looks good so far", "COMMENT"},
 	}
 	for _, test := range tests {
 		mux := http.NewServeMux()
@@ -260,15 +260,15 @@ func TestSubmitReviewRefusesZeroValueWithoutRequest(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	})
 	f, _ := newTestForge(t, handler)
-	if err := f.SubmitReview(t.Context(), contracts.ReviewSubmission{}); !errors.Is(err, contracts.ErrInvalidRef) {
+	if err := f.SubmitReview(t.Context(), forge.ReviewSubmission{}); !errors.Is(err, forge.ErrInvalidRef) {
 		t.Fatalf("err = %v, want ErrInvalidRef", err)
 	}
 }
 
 func TestCommentOnLineSendsHeadCommitAndSide(t *testing.T) {
-	tests := map[contracts.DiffSide]string{
-		contracts.DiffSideLeft:  "LEFT",
-		contracts.DiffSideRight: "RIGHT",
+	tests := map[forge.DiffSide]string{
+		forge.DiffSideLeft:  "LEFT",
+		forge.DiffSideRight: "RIGHT",
 	}
 	for side, want := range tests {
 		mux := http.NewServeMux()
@@ -302,7 +302,7 @@ func TestCommentOnLineRefusesZeroValueWithoutRequest(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	})
 	f, _ := newTestForge(t, handler)
-	if err := f.CommentOnLine(t.Context(), contracts.LineComment{}); !errors.Is(err, contracts.ErrInvalidRef) {
+	if err := f.CommentOnLine(t.Context(), forge.LineComment{}); !errors.Is(err, forge.ErrInvalidRef) {
 		t.Fatalf("err = %v, want ErrInvalidRef", err)
 	}
 }
@@ -331,7 +331,7 @@ func TestResolveThreadRefusesZeroValueWithoutRequest(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	})
 	f, _ := newTestForge(t, handler)
-	if err := f.ResolveThread(t.Context(), contracts.ThreadRef{}); !errors.Is(err, contracts.ErrInvalidRepoRef) {
+	if err := f.ResolveThread(t.Context(), forge.ThreadRef{}); !errors.Is(err, forge.ErrInvalidRepoRef) {
 		t.Fatalf("err = %v, want ErrInvalidRepoRef", err)
 	}
 }
@@ -357,7 +357,7 @@ func TestMergeAtHeadMovedHeadIsErrHeadMoved(t *testing.T) {
 	fake.mergeCode = http.StatusConflict
 	f := newFakeForge(t, fake)
 	err := f.MergeAtHead(t.Context(), mustMerge(t, testRepo(t)))
-	if !errors.Is(err, contracts.ErrHeadMoved) {
+	if !errors.Is(err, forge.ErrHeadMoved) {
 		t.Fatalf("err = %v, want ErrHeadMoved", err)
 	}
 	if got := len(fake.callsTo(endpointPull)); got != 0 {
@@ -370,11 +370,11 @@ func TestMergeAtHeadMethodRefusedReadsStateBack(t *testing.T) {
 	fake.mergeCode = http.StatusMethodNotAllowed
 	f := newFakeForge(t, fake)
 	err := f.MergeAtHead(t.Context(), mustMerge(t, testRepo(t)))
-	refused, ok := errors.AsType[*contracts.ForgeMergeRefusedError](err)
+	refused, ok := errors.AsType[*forge.MergeRefusedError](err)
 	if !ok {
 		t.Fatalf("err = %v, want ForgeMergeRefusedError", err)
 	}
-	if refused.State != contracts.MergeStateBlocked {
+	if refused.State != forge.MergeStateBlocked {
 		t.Errorf("refused state = %v, want blocked", refused.State)
 	}
 	if got := len(fake.callsTo(endpointPull)); got != 1 {
@@ -388,10 +388,10 @@ func TestMergeAtHeadMethodRefusedWithoutStateIsWriteRefused(t *testing.T) {
 	fake.mergeCode = http.StatusMethodNotAllowed
 	f := newFakeForge(t, fake)
 	err := f.MergeAtHead(t.Context(), mustMerge(t, testRepo(t)))
-	if !errors.Is(err, contracts.ErrForgeWriteRefused) {
+	if !errors.Is(err, forge.ErrWriteRefused) {
 		t.Fatalf("err = %v, want ErrForgeWriteRefused", err)
 	}
-	if _, ok := errors.AsType[*contracts.ForgeMergeRefusedError](err); ok {
+	if _, ok := errors.AsType[*forge.MergeRefusedError](err); ok {
 		t.Errorf("err = %v, want no ForgeMergeRefusedError without a merge state", err)
 	}
 	assertNoToken(t, err)
@@ -411,7 +411,7 @@ func TestMergeAtHeadRefusesZeroValueWithoutRequest(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	})
 	f, _ := newTestForge(t, handler)
-	if err := f.MergeAtHead(t.Context(), contracts.PullRequestMerge{}); !errors.Is(err, contracts.ErrInvalidRef) {
+	if err := f.MergeAtHead(t.Context(), forge.PullRequestMerge{}); !errors.Is(err, forge.ErrInvalidRef) {
 		t.Fatalf("err = %v, want ErrInvalidRef", err)
 	}
 }
@@ -423,7 +423,7 @@ func TestGuardedWritesRefuseMovedHeadWithoutWriting(t *testing.T) {
 		}
 		f, served := newWriteForge(t, verb, pullAtMovedHead(), http.StatusOK, map[string]any{"id": 1})
 		err := verb.call(t.Context(), f, testRepo(t), mustCommit(t))
-		if !errors.Is(err, contracts.ErrHeadMoved) {
+		if !errors.Is(err, forge.ErrHeadMoved) {
 			t.Errorf("%s: err = %v, want ErrHeadMoved", verb.name, err)
 		}
 		if writes := served.recorded(); len(writes) != 0 {
@@ -436,7 +436,7 @@ func TestWritesMapForbiddenToAccessErrorWithoutToken(t *testing.T) {
 	for _, verb := range writeVerbs(t) {
 		f, _ := newWriteForge(t, verb, pullWithNodeID(), http.StatusForbidden, map[string]string{"message": "Resource not accessible by integration"})
 		err := verb.call(t.Context(), f, testRepo(t), mustCommit(t))
-		if !errors.Is(err, contracts.ErrForgeForbidden) {
+		if !errors.Is(err, forge.ErrForbidden) {
 			t.Errorf("%s: err = %v, want ErrForgeForbidden", verb.name, err)
 		}
 		assertNoToken(t, err)
@@ -452,10 +452,10 @@ func TestWritesMapRejectedToErrForgeWriteRefusedWhateverTheBody(t *testing.T) {
 		for _, verb := range writeVerbs(t) {
 			f, _ := newWriteForge(t, verb, pullWithNodeID(), http.StatusUnprocessableEntity, answer)
 			err := verb.call(t.Context(), f, testRepo(t), mustCommit(t))
-			if !errors.Is(err, contracts.ErrForgeWriteRefused) {
+			if !errors.Is(err, forge.ErrWriteRefused) {
 				t.Errorf("%s answering %s: err = %v, want ErrForgeWriteRefused", verb.name, body, err)
 			}
-			if errors.Is(err, contracts.ErrHeadMoved) {
+			if errors.Is(err, forge.ErrHeadMoved) {
 				t.Errorf("%s answering %s: a 422 became ErrHeadMoved", verb.name, body)
 			}
 			if err != nil && strings.Contains(err.Error(), "Validation Failed") {
@@ -473,7 +473,7 @@ func TestReviewWritesDoNotMapConflictToErrHeadMoved(t *testing.T) {
 		}
 		f, _ := newWriteForge(t, verb, pullWithNodeID(), http.StatusConflict, map[string]string{"message": "Conflict"})
 		err := verb.call(t.Context(), f, testRepo(t), mustCommit(t))
-		if errors.Is(err, contracts.ErrHeadMoved) {
+		if errors.Is(err, forge.ErrHeadMoved) {
 			t.Errorf("%s: a 409 became ErrHeadMoved, which only a merge answers", verb.name)
 		}
 		if !errors.Is(err, errUnexpectedStatus) {

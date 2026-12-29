@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 	"github.com/Herrscherd/herrscher-contracts/forgetest"
 )
 
@@ -59,14 +60,14 @@ func TestRepositoriesPagesFollowLink(t *testing.T) {
 	var calls atomic.Int32
 	repos := []map[string]any{repoPayload("one"), repoPayload("two"), repoPayload("three")}
 	f, _ := newTestForge(t, pagedRepos(t, repos, &calls))
-	first, err := f.Repositories(t.Context(), contracts.PageRequest{Limit: 2})
+	first, err := f.Repositories(t.Context(), forge.PageRequest{Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(first.Items) != 2 || first.Next != "2" {
 		t.Fatalf("first page = %d items, next %q", len(first.Items), first.Next)
 	}
-	second, err := f.Repositories(t.Context(), contracts.PageRequest{Cursor: first.Next, Limit: 2})
+	second, err := f.Repositories(t.Context(), forge.PageRequest{Cursor: first.Next, Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +88,7 @@ func TestRepositoriesDefaultLimitIsThirty(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, []map[string]any{})
 	})
 	f, _ := newTestForge(t, mux)
-	if _, err := f.Repositories(t.Context(), contracts.PageRequest{}); err != nil {
+	if _, err := f.Repositories(t.Context(), forge.PageRequest{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -101,7 +102,7 @@ func TestRepositoriesExplicitLimitIsSent(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, []map[string]any{})
 	})
 	f, _ := newTestForge(t, mux)
-	if _, err := f.Repositories(t.Context(), contracts.PageRequest{Limit: 7}); err != nil {
+	if _, err := f.Repositories(t.Context(), forge.PageRequest{Limit: 7}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -118,7 +119,7 @@ func TestRepositoriesMapsFields(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, []map[string]any{first, second})
 	})
 	f, _ := newTestForge(t, mux)
-	page, err := f.Repositories(t.Context(), contracts.PageRequest{})
+	page, err := f.Repositories(t.Context(), forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +153,7 @@ func TestRepositoriesSkipsRefusedRepositories(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, []map[string]any{badBranch, otherHost, kept})
 	})
 	f, _ := newTestForge(t, mux)
-	page, err := f.Repositories(t.Context(), contracts.PageRequest{})
+	page, err := f.Repositories(t.Context(), forge.PageRequest{})
 	if err != nil {
 		t.Fatalf("a refused repository failed the page: %v", err)
 	}
@@ -164,8 +165,8 @@ func TestRepositoriesSkipsRefusedRepositories(t *testing.T) {
 func TestRepositoriesRefusesInvalidLimit(t *testing.T) {
 	var calls atomic.Int32
 	f, _ := newTestForge(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
-	for _, limit := range []int{-1, contracts.MaxPageLimit + 1} {
-		if _, err := f.Repositories(t.Context(), contracts.PageRequest{Limit: limit}); !errors.Is(err, contracts.ErrInvalidPageLimit) {
+	for _, limit := range []int{-1, forge.MaxPageLimit + 1} {
+		if _, err := f.Repositories(t.Context(), forge.PageRequest{Limit: limit}); !errors.Is(err, forge.ErrInvalidPageLimit) {
 			t.Errorf("limit %d: err = %v, want ErrInvalidPageLimit", limit, err)
 		}
 	}
@@ -180,9 +181,9 @@ func TestRepositoriesMapsStatusErrors(t *testing.T) {
 		status int
 		want   error
 	}{
-		{name: "unauthorized", status: http.StatusUnauthorized, want: contracts.ErrForgeUnauthorized},
-		{name: "forbidden", status: http.StatusForbidden, want: contracts.ErrForgeForbidden},
-		{name: "not found", status: http.StatusNotFound, want: contracts.ErrForgeNotFound},
+		{name: "unauthorized", status: http.StatusUnauthorized, want: forge.ErrUnauthorized},
+		{name: "forbidden", status: http.StatusForbidden, want: forge.ErrForbidden},
+		{name: "not found", status: http.StatusNotFound, want: forge.ErrNotFound},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -191,7 +192,7 @@ func TestRepositoriesMapsStatusErrors(t *testing.T) {
 				writeJSON(t, w, test.status, map[string]string{"message": "no"})
 			})
 			f, creds := newTestForge(t, mux)
-			_, err := f.Repositories(t.Context(), contracts.PageRequest{})
+			_, err := f.Repositories(t.Context(), forge.PageRequest{})
 			if !errors.Is(err, test.want) {
 				t.Fatalf("err = %v, want %v", err, test.want)
 			}
@@ -222,7 +223,7 @@ func TestRepositoriesOnEnterpriseHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newForge(host, &fakeCreds{token: mustToken(t)}, api, server.Client(), fixedClock)
-	page, err := f.Repositories(t.Context(), contracts.PageRequest{})
+	page, err := f.Repositories(t.Context(), forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,8 +247,8 @@ func pageWithLink(t *testing.T, link string, repos []map[string]any) http.Handle
 func TestRepositoriesRefusesInvalidCursorBeforeRequest(t *testing.T) {
 	var calls atomic.Int32
 	f, _ := newTestForge(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
-	for _, cursor := range []contracts.PageCursor{"0", "-1", "abc"} {
-		if _, err := f.Repositories(t.Context(), contracts.PageRequest{Cursor: cursor}); !errors.Is(err, errInvalidCursor) {
+	for _, cursor := range []forge.PageCursor{"0", "-1", "abc"} {
+		if _, err := f.Repositories(t.Context(), forge.PageRequest{Cursor: cursor}); !errors.Is(err, errInvalidCursor) {
 			t.Errorf("cursor %q: err = %v, want errInvalidCursor", cursor, err)
 		}
 	}
@@ -269,7 +270,7 @@ func TestRepositoriesPageOfOnlyRefusedRepositoriesKeepsNext(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, []map[string]any{badBranch, otherHost})
 	})
 	f, _ := newTestForge(t, mux)
-	page, err := f.Repositories(t.Context(), contracts.PageRequest{})
+	page, err := f.Repositories(t.Context(), forge.PageRequest{})
 	if err != nil {
 		t.Fatalf("a page of refused repositories failed: %v", err)
 	}
@@ -284,7 +285,7 @@ func TestRepositoriesPageOfOnlyRefusedRepositoriesKeepsNext(t *testing.T) {
 func TestRepositoriesFollowsNextAmongPrevAndLast(t *testing.T) {
 	link := `<?page=1>; rel="prev", <?page=3>; rel="next", <?page=3>; rel="last"`
 	f, _ := newTestForge(t, pageWithLink(t, link, []map[string]any{repoPayload("one")}))
-	page, err := f.Repositories(t.Context(), contracts.PageRequest{Cursor: "2"})
+	page, err := f.Repositories(t.Context(), forge.PageRequest{Cursor: "2"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +296,7 @@ func TestRepositoriesFollowsNextAmongPrevAndLast(t *testing.T) {
 
 func TestRepositoriesRefusesMalformedNextPageOnThatPage(t *testing.T) {
 	f, _ := newTestForge(t, pageWithLink(t, `<?page=abc>; rel="next"`, []map[string]any{repoPayload("one")}))
-	if _, err := f.Repositories(t.Context(), contracts.PageRequest{}); !errors.Is(err, errUnexpectedValue) {
+	if _, err := f.Repositories(t.Context(), forge.PageRequest{}); !errors.Is(err, errUnexpectedValue) {
 		t.Fatalf("err = %v, want errUnexpectedValue", err)
 	}
 }

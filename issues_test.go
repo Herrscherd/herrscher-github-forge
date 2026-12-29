@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 	"github.com/Herrscherd/herrscher-contracts/forgetest"
 )
 
@@ -38,10 +38,10 @@ func TestIssueMapsFields(t *testing.T) {
 	if got.Ref.Number() != 3 || got.Title != "Bug" || got.Body != "it breaks" || got.URL == "" {
 		t.Errorf("issue = %+v", got)
 	}
-	if got.State != contracts.IssueOpen || len(got.Labels) != 2 || got.Labels[1] != "ui" {
+	if got.State != forge.IssueOpen || len(got.Labels) != 2 || got.Labels[1] != "ui" {
 		t.Errorf("state or labels = %v %q", got.State, got.Labels)
 	}
-	if got.Author.Login != "octocat" || got.Author.Association != contracts.AssociationContributor {
+	if got.Author.Login != "octocat" || got.Author.Association != forge.AssociationContributor {
 		t.Errorf("author = %+v", got.Author)
 	}
 	if len(got.Assignees) != 1 || got.Assignees[0].Login != "alice" || got.Assignees[0].ID != 42 {
@@ -62,7 +62,7 @@ func TestIssueUnknownStateIsAnError(t *testing.T) {
 
 func TestIssueNotFound(t *testing.T) {
 	f, _ := newTestForge(t, http.NewServeMux())
-	if _, err := f.Issue(t.Context(), mustIssueRef(t, testRepo(t), 3)); !errors.Is(err, contracts.ErrForgeNotFound) {
+	if _, err := f.Issue(t.Context(), mustIssueRef(t, testRepo(t), 3)); !errors.Is(err, forge.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrForgeNotFound", err)
 	}
 }
@@ -80,15 +80,15 @@ func TestIssuesMarksPullRequestsAndFollowsLink(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, []any{issuePayload(3, "closed"), pr})
 	})
 	f, _ := newTestForge(t, mux)
-	query := contracts.IssueQuery{Labels: []string{"bug", "ui"}, State: contracts.IssueClosed}
-	page, err := f.Issues(t.Context(), testRepo(t), query, contracts.PageRequest{})
+	query := forge.IssueQuery{Labels: []string{"bug", "ui"}, State: forge.IssueClosed}
+	page, err := f.Issues(t.Context(), testRepo(t), query, forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(page.Items) != 2 || page.Items[0].Ref.Number() != 3 || page.Items[1].Ref.Number() != 4 {
 		t.Fatalf("items = %+v, want issues 3 and 4 in the forge order", page.Items)
 	}
-	if page.Items[0].State != contracts.IssueClosed || page.Items[0].IsPullRequest {
+	if page.Items[0].State != forge.IssueClosed || page.Items[0].IsPullRequest {
 		t.Errorf("issue 3 = %+v, want a closed issue that is not a pull request", page.Items[0])
 	}
 	if !page.Items[1].IsPullRequest {
@@ -111,7 +111,7 @@ func TestIssuesDefaultsToOpenAndSendsPageCursor(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, []any{})
 	})
 	f, _ := newTestForge(t, mux)
-	page, err := f.Issues(t.Context(), testRepo(t), contracts.IssueQuery{}, contracts.PageRequest{Cursor: "3", Limit: 10})
+	page, err := f.Issues(t.Context(), testRepo(t), forge.IssueQuery{}, forge.PageRequest{Cursor: "3", Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,13 +127,13 @@ func TestIssuesRefusesInvalidInputsWithoutSending(t *testing.T) {
 	var calls atomic.Int32
 	f, _ := newTestForge(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
 	repo := testRepo(t)
-	if _, err := f.Issues(t.Context(), repo, contracts.IssueQuery{}, contracts.PageRequest{Cursor: "next-please"}); !errors.Is(err, errInvalidCursor) {
+	if _, err := f.Issues(t.Context(), repo, forge.IssueQuery{}, forge.PageRequest{Cursor: "next-please"}); !errors.Is(err, errInvalidCursor) {
 		t.Errorf("bad cursor: err = %v, want errInvalidCursor", err)
 	}
-	if _, err := f.Issues(t.Context(), repo, contracts.IssueQuery{}, contracts.PageRequest{Limit: 101}); !errors.Is(err, contracts.ErrInvalidPageLimit) {
+	if _, err := f.Issues(t.Context(), repo, forge.IssueQuery{}, forge.PageRequest{Limit: 101}); !errors.Is(err, forge.ErrInvalidPageLimit) {
 		t.Errorf("limit 101: err = %v, want ErrInvalidPageLimit", err)
 	}
-	if _, err := f.Issues(t.Context(), repo, contracts.IssueQuery{State: contracts.IssueState(99)}, contracts.PageRequest{}); !errors.Is(err, contracts.ErrInvalidIssueQuery) {
+	if _, err := f.Issues(t.Context(), repo, forge.IssueQuery{State: forge.IssueState(99)}, forge.PageRequest{}); !errors.Is(err, forge.ErrInvalidIssueQuery) {
 		t.Errorf("unknown state: err = %v, want ErrInvalidIssueQuery", err)
 	}
 	if calls.Load() != 0 {
@@ -153,7 +153,7 @@ func TestIssueRefusesPullRequestNumber(t *testing.T) {
 	if !errors.Is(err, ErrNamesPullRequest) {
 		t.Fatalf("err = %v, want ErrNamesPullRequest", err)
 	}
-	if !errors.Is(err, contracts.ErrForgeNotFound) {
+	if !errors.Is(err, forge.ErrNotFound) {
 		t.Errorf("err = %v, want it to match ErrForgeNotFound too", err)
 	}
 }
@@ -161,12 +161,12 @@ func TestIssueRefusesPullRequestNumber(t *testing.T) {
 func TestIssuesRefusesLabelWithComma(t *testing.T) {
 	var calls atomic.Int32
 	f, _ := newTestForge(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
-	query := contracts.IssueQuery{Labels: []string{"bug", "ui,mobile"}}
-	_, err := f.Issues(t.Context(), testRepo(t), query, contracts.PageRequest{})
+	query := forge.IssueQuery{Labels: []string{"bug", "ui,mobile"}}
+	_, err := f.Issues(t.Context(), testRepo(t), query, forge.PageRequest{})
 	if !errors.Is(err, ErrInvalidLabel) {
 		t.Fatalf("err = %v, want ErrInvalidLabel", err)
 	}
-	if !errors.Is(err, contracts.ErrUnsupportedIssueFilter) {
+	if !errors.Is(err, forge.ErrUnsupportedIssueFilter) {
 		t.Errorf("err = %v, want ErrUnsupportedIssueFilter: the forge cannot filter by a comma label", err)
 	}
 	if calls.Load() != 0 {
@@ -187,11 +187,11 @@ func TestIssuesRefusesEmptyLabelWithoutSending(t *testing.T) {
 		t.Run(query.name, func(t *testing.T) {
 			var calls atomic.Int32
 			f, _ := newTestForge(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
-			_, err := f.Issues(t.Context(), testRepo(t), contracts.IssueQuery{Labels: query.labels}, contracts.PageRequest{})
+			_, err := f.Issues(t.Context(), testRepo(t), forge.IssueQuery{Labels: query.labels}, forge.PageRequest{})
 			if !errors.Is(err, ErrInvalidLabel) {
 				t.Errorf("err = %v, want ErrInvalidLabel", err)
 			}
-			if !errors.Is(err, contracts.ErrUnsupportedIssueFilter) {
+			if !errors.Is(err, forge.ErrUnsupportedIssueFilter) {
 				t.Errorf("err = %v, want ErrUnsupportedIssueFilter", err)
 			}
 			if calls.Load() != 0 {
@@ -205,7 +205,7 @@ func TestNextPageCursorReadsLinkRelation(t *testing.T) {
 	tests := []struct {
 		name string
 		link string
-		want contracts.PageCursor
+		want forge.PageCursor
 	}{
 		{name: "empty header", link: "", want: ""},
 		{name: "next present", link: `<https://api.github.com/x?page=4>; rel="next"`, want: "4"},
@@ -232,7 +232,7 @@ func TestPageNumberAndLimit(t *testing.T) {
 	if _, err := pageNumber("0"); !errors.Is(err, errInvalidCursor) {
 		t.Errorf("cursor 0: err = %v, want errInvalidCursor", err)
 	}
-	if n, err := pageLimit(contracts.PageRequest{}); err != nil || n != defaultPageSize {
+	if n, err := pageLimit(forge.PageRequest{}); err != nil || n != defaultPageSize {
 		t.Errorf("default limit = %d, %v", n, err)
 	}
 }
@@ -254,11 +254,11 @@ func TestOpenIssuePostsTheDraftAndMapsTheIssue(t *testing.T) {
 		writeJSON(t, w, http.StatusCreated, issuePayload(12, "open"))
 	})
 	f, _ := newTestForge(t, mux)
-	got, err := f.OpenIssue(t.Context(), contracts.IssueDraft{Repo: testRepo(t), Title: "Bug", Body: "it breaks", Labels: []string{"bug"}})
+	got, err := f.OpenIssue(t.Context(), forge.IssueDraft{Repo: testRepo(t), Title: "Bug", Body: "it breaks", Labels: []string{"bug"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Ref.Number() != 12 || got.State != contracts.IssueOpen || got.URL == "" {
+	if got.Ref.Number() != 12 || got.State != forge.IssueOpen || got.URL == "" {
 		t.Errorf("opened = %+v", got)
 	}
 }

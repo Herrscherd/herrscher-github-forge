@@ -6,20 +6,21 @@ import (
 	contracts "github.com/Herrscherd/herrscher-contracts"
 	"github.com/Herrscherd/herrscher-contracts/connectortest"
 	"github.com/Herrscherd/herrscher-contracts/i18n"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
 func TestRegisteredAsAConnectorFamilyOfTheForgeKind(t *testing.T) {
 	var found bool
-	for _, plugin := range contracts.Default.Connectors() {
-		if plugin.Manifest.Kind != kind {
+	for _, declaration := range plugin.Default.Connectors() {
+		if declaration.Manifest.Kind != kind {
 			continue
 		}
 		found = true
-		if plugin.Manifest.Category != contracts.CategoryForge {
-			t.Errorf("category = %v, want forge", plugin.Manifest.Category)
+		if declaration.Manifest.Category != contracts.CategoryForge {
+			t.Errorf("category = %v, want forge", declaration.Manifest.Category)
 		}
-		if plugin.Connector.Family() != kind {
-			t.Errorf("family = %q, want %q", plugin.Connector.Family(), kind)
+		if declaration.Connector.Family() != kind {
+			t.Errorf("family = %q, want %q", declaration.Connector.Family(), kind)
 		}
 	}
 	if !found {

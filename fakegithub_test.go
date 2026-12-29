@@ -182,7 +182,7 @@ func perPageParam(r *http.Request) int {
 	return min(size, 100)
 }
 
-func newFakeForge(tb testing.TB, fake *fakeGitHub) *forge {
+func newFakeForge(tb testing.TB, fake *fakeGitHub) *account {
 	tb.Helper()
 	f, _ := newTestForge(tb, fake)
 	f.pageSize = fake.requestPageSize

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const (
@@ -49,7 +49,7 @@ type feedEventWire struct {
 }
 
 type feedFrame struct {
-	kind contracts.PullRequestEventKind
+	kind forge.PullRequestEventKind
 	beat bool
 	err  error
 }
@@ -64,30 +64,30 @@ func feedEventTypes() []string {
 	}
 }
 
-func feedKindOf(eventType string) (contracts.PullRequestEventKind, bool) {
+func feedKindOf(eventType string) (forge.PullRequestEventKind, bool) {
 	switch eventType {
 	case "com.github.pull_request.review.submitted.v1":
-		return contracts.PullRequestReviewSubmitted, true
+		return forge.PullRequestReviewSubmitted, true
 	case "com.github.pull_request.head.changed.v1":
-		return contracts.PullRequestNewCommit, true
+		return forge.PullRequestNewCommit, true
 	case "com.github.pull_request.state.changed.v1":
-		return contracts.PullRequestStateChanged, true
+		return forge.PullRequestStateChanged, true
 	case "com.github.pull_request.merge_conflict.v1":
-		return contracts.PullRequestMergeConflict, true
+		return forge.PullRequestMergeConflict, true
 	case "com.github.pull_request.check_suite.status.changed.v1":
-		return contracts.PullRequestChecksChanged, true
+		return forge.PullRequestChecksChanged, true
 	}
 	return 0, false
 }
 
-var _ contracts.PullRequestFeed = (*forge)(nil)
+var _ forge.PullRequestFeed = (*account)(nil)
 
-func (f *forge) PullRequestEvents(ctx context.Context, ref contracts.PullRequestRef) (<-chan contracts.PullRequestSignal, error) {
+func (f *account) PullRequestEvents(ctx context.Context, ref forge.PullRequestRef) (<-chan forge.PullRequestSignal, error) {
 	if err := f.checkRepo(ref.Repo()); err != nil {
 		return nil, err
 	}
 	if f.host.String() != publicHost {
-		return nil, fmt.Errorf("%s has no pull request event feed: %w", f.host, contracts.ErrFeedRefused)
+		return nil, fmt.Errorf("%s has no pull request event feed: %w", f.host, forge.ErrFeedRefused)
 	}
 	subscription, err := f.subscribe(ctx, ref)
 	if err != nil {
@@ -99,19 +99,19 @@ func (f *forge) PullRequestEvents(ctx context.Context, ref contracts.PullRequest
 		stopStream()
 		return nil, err
 	}
-	out := make(chan contracts.PullRequestSignal)
+	out := make(chan forge.PullRequestSignal)
 	go f.pump(streamCtx, stopStream, body, out)
 	return out, nil
 }
 
-func (f *forge) subscribe(ctx context.Context, ref contracts.PullRequestRef) (string, error) {
+func (f *account) subscribe(ctx context.Context, ref forge.PullRequestRef) (string, error) {
 	payload, err := encodeJSON(subscriptionRequest{ResourceURL: pullResourceURL(ref), EventTypes: feedEventTypes()})
 	if err != nil {
 		return "", err
 	}
 	spec := request{method: http.MethodPost, target: f.restURL(nil, subscriptionsElement), body: payload}
 	var sub subscriptionWire
-	decode := func(_ contracts.ForgeToken, resp *http.Response) error {
+	decode := func(_ forge.Token, resp *http.Response) error {
 		return decodeJSON(resp.Body, &sub)
 	}
 	if err := f.exchangeChecked(ctx, spec, f.feedCheck(ctx), decode); err != nil {
@@ -149,7 +149,7 @@ func newStdSilenceTimer(d time.Duration) silenceTimer {
 	return stdSilenceTimer{timer: time.NewTimer(d)}
 }
 
-func (f *forge) openFeed(ctx context.Context, subscription string) (io.ReadCloser, error) {
+func (f *account) openFeed(ctx context.Context, subscription string) (io.ReadCloser, error) {
 	if err := f.quota.refusal(f.now()); err != nil {
 		return nil, err
 	}
@@ -181,7 +181,7 @@ func (f *forge) openFeed(ctx context.Context, subscription string) (io.ReadClose
 	return feedBody{ReadCloser: resp.Body, release: cancelOpen}, nil
 }
 
-func (f *forge) silentHeaders(resp *http.Response, err error) error {
+func (f *account) silentHeaders(resp *http.Response, err error) error {
 	silence := fmt.Errorf("no response headers from the event feed within %s: %w", feedHeaderWait, ErrFeedSilent)
 	if resp == nil {
 		return errors.Join(silence, err)
@@ -209,11 +209,11 @@ func (b feedBody) Close() error {
 	return err
 }
 
-func (f *forge) feedCheck(ctx context.Context) statusVerifier {
+func (f *account) feedCheck(ctx context.Context) statusVerifier {
 	return func(resp *http.Response) error {
 		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound {
 			if previewRefused(resp.Body) {
-				return fmt.Errorf("forge answered %d: %w", resp.StatusCode, contracts.ErrFeedRefused)
+				return fmt.Errorf("forge answered %d: %w", resp.StatusCode, forge.ErrFeedRefused)
 			}
 		}
 		return f.statusError(ctx, resp, nil)
@@ -231,12 +231,12 @@ func previewRefused(body io.Reader) bool {
 	return json.Unmarshal(data, &refusal) == nil && refusal.Message == feedPreviewMessage
 }
 
-func pullResourceURL(ref contracts.PullRequestRef) string {
+func pullResourceURL(ref forge.PullRequestRef) string {
 	repo := ref.Repo()
 	return fmt.Sprintf("https://%s/%s/%s/pull/%d", publicHost, repo.Namespace(), repo.Name(), ref.Number())
 }
 
-func (f *forge) pump(ctx context.Context, stopStream context.CancelFunc, body io.ReadCloser, out chan<- contracts.PullRequestSignal) {
+func (f *account) pump(ctx context.Context, stopStream context.CancelFunc, body io.ReadCloser, out chan<- forge.PullRequestSignal) {
 	frames := make(chan feedFrame)
 	stop := make(chan struct{})
 	readerDone := make(chan struct{})
@@ -260,7 +260,7 @@ func releaseFeedBody(body io.Closer) {
 	}
 }
 
-func (f *forge) fanOut(ctx context.Context, frames <-chan feedFrame, out chan<- contracts.PullRequestSignal) {
+func (f *account) fanOut(ctx context.Context, frames <-chan feedFrame, out chan<- forge.PullRequestSignal) {
 	var queue feedQueue
 	incoming := frames
 	silence := f.newSilenceTimer(f.feedSilence)
@@ -268,7 +268,7 @@ func (f *forge) fanOut(ctx context.Context, frames <-chan feedFrame, out chan<- 
 	silenceC := silence.C()
 	for {
 		next, pending := queue.peek()
-		var sendOut chan<- contracts.PullRequestSignal
+		var sendOut chan<- forge.PullRequestSignal
 		if pending {
 			sendOut = out
 		}
@@ -301,12 +301,12 @@ func (f *forge) fanOut(ctx context.Context, frames <-chan feedFrame, out chan<- 
 }
 
 type feedQueue struct {
-	kinds  []contracts.PullRequestEventKind
+	kinds  []forge.PullRequestEventKind
 	err    error
 	failed bool
 }
 
-func (q *feedQueue) add(kind contracts.PullRequestEventKind) {
+func (q *feedQueue) add(kind forge.PullRequestEventKind) {
 	if !slices.Contains(q.kinds, kind) {
 		q.kinds = append(q.kinds, kind)
 	}
@@ -317,14 +317,14 @@ func (q *feedQueue) fail(err error) {
 	q.failed = true
 }
 
-func (q *feedQueue) peek() (contracts.PullRequestSignal, bool) {
+func (q *feedQueue) peek() (forge.PullRequestSignal, bool) {
 	if len(q.kinds) > 0 {
-		return contracts.PullRequestSignal{Kind: q.kinds[0]}, true
+		return forge.PullRequestSignal{Kind: q.kinds[0]}, true
 	}
 	if q.failed {
-		return contracts.PullRequestSignal{Err: q.err}, true
+		return forge.PullRequestSignal{Err: q.err}, true
 	}
-	return contracts.PullRequestSignal{}, false
+	return forge.PullRequestSignal{}, false
 }
 
 func (q *feedQueue) pop() bool {
@@ -438,7 +438,7 @@ func feedEndFrame(data []byte) feedFrame {
 		return feedFrame{err: fmt.Errorf("decode event stream end: %w", err)}
 	}
 	if end.Reason == feedEndRevoked {
-		return feedFrame{err: fmt.Errorf("event stream ended (%s): %w", end.Reason, contracts.ErrFeedRefused)}
+		return feedFrame{err: fmt.Errorf("event stream ended (%s): %w", end.Reason, forge.ErrFeedRefused)}
 	}
 	return feedFrame{err: fmt.Errorf("event stream ended (%s, %s): %w", end.Outcome, end.Reason, ErrFeedEnded)}
 }

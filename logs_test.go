@@ -9,12 +9,12 @@ import (
 	"testing"
 	"testing/iotest"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
-func mustJobRef(tb testing.TB) contracts.JobRef {
+func mustJobRef(tb testing.TB) forge.JobRef {
 	tb.Helper()
-	job, err := contracts.NewJobRef(testRepo(tb), testJobID)
+	job, err := forge.NewJobRef(testRepo(tb), testJobID)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -41,8 +41,8 @@ func TestJobLogReturnsOnlyTheTail(t *testing.T) {
 func TestJobLogRefusesLimitOutOfRangeWithoutSending(t *testing.T) {
 	var calls atomic.Int32
 	f, _ := newTestForge(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
-	for _, limit := range []int{0, -1, contracts.MaxJobLogBytes + 1} {
-		if _, err := f.JobLog(t.Context(), mustJobRef(t), limit); !errors.Is(err, contracts.ErrInvalidLogLimit) {
+	for _, limit := range []int{0, -1, forge.MaxJobLogBytes + 1} {
+		if _, err := f.JobLog(t.Context(), mustJobRef(t), limit); !errors.Is(err, forge.ErrInvalidLogLimit) {
 			t.Errorf("limit %d: err = %v, want ErrInvalidLogLimit", limit, err)
 		}
 	}

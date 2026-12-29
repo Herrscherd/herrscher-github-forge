@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 type branchWire struct {
@@ -51,28 +52,28 @@ func (p pullWire) pullState() contracts.PullRequestState {
 	return contracts.PullRequestClosed
 }
 
-func mergeStateOf(mergeable string) contracts.MergeState {
+func mergeStateOf(mergeable string) forge.MergeState {
 	switch mergeable {
 	case "clean", "unstable", "has_hooks":
-		return contracts.MergeStateClean
+		return forge.MergeStateClean
 	case "dirty":
-		return contracts.MergeStateConflicting
+		return forge.MergeStateConflicting
 	case "blocked":
-		return contracts.MergeStateBlocked
+		return forge.MergeStateBlocked
 	case "behind":
-		return contracts.MergeStateBehind
+		return forge.MergeStateBehind
 	case "draft":
-		return contracts.MergeStateDraft
+		return forge.MergeStateDraft
 	}
-	return contracts.MergeStateUnknown
+	return forge.MergeStateUnknown
 }
 
-func (p pullWire) toPullRequest(ref contracts.PullRequestRef) (contracts.PullRequest, error) {
-	head, err := contracts.ParseCommitSHA(p.Head.SHA)
+func (p pullWire) toPullRequest(ref forge.PullRequestRef) (forge.PullRequest, error) {
+	head, err := forge.ParseCommitSHA(p.Head.SHA)
 	if err != nil {
-		return contracts.PullRequest{}, fmt.Errorf("pull request head: %w", err)
+		return forge.PullRequest{}, fmt.Errorf("pull request head: %w", err)
 	}
-	return contracts.PullRequest{
+	return forge.PullRequest{
 		Ref:       ref,
 		Title:     p.Title,
 		URL:       p.HTMLURL,
@@ -88,7 +89,7 @@ func (p pullWire) toPullRequest(ref contracts.PullRequestRef) (contracts.PullReq
 	}, nil
 }
 
-func (f *forge) pullURL(ref contracts.PullRequestRef, elements ...string) *url.URL {
+func (f *account) pullURL(ref forge.PullRequestRef, elements ...string) *url.URL {
 	path := slices.Concat([]string{"pulls", strconv.Itoa(ref.Number())}, elements)
 	return f.repoURL(ref.Repo(), nil, path...)
 }
@@ -99,10 +100,10 @@ type pullRead struct {
 	notModified bool
 }
 
-func (f *forge) fetchPull(ctx context.Context, ref contracts.PullRequestRef, ifNoneMatch string) (pullRead, error) {
+func (f *account) fetchPull(ctx context.Context, ref forge.PullRequestRef, ifNoneMatch string) (pullRead, error) {
 	spec := request{method: http.MethodGet, target: f.pullURL(ref), ifNoneMatch: ifNoneMatch}
 	var read pullRead
-	err := f.exchange(ctx, spec, func(_ contracts.ForgeToken, resp *http.Response) error {
+	err := f.exchange(ctx, spec, func(_ forge.Token, resp *http.Response) error {
 		read.etag = resp.Header.Get(headerETag)
 		if resp.StatusCode == http.StatusNotModified {
 			read.notModified = true
@@ -113,9 +114,9 @@ func (f *forge) fetchPull(ctx context.Context, ref contracts.PullRequestRef, ifN
 	return read, err
 }
 
-func (f *forge) PullRequest(ctx context.Context, ref contracts.PullRequestRef, since contracts.Revision) (contracts.PullRequest, error) {
+func (f *account) PullRequest(ctx context.Context, ref forge.PullRequestRef, since forge.Revision) (forge.PullRequest, error) {
 	if err := f.checkRepo(ref.Repo()); err != nil {
-		return contracts.PullRequest{}, err
+		return forge.PullRequest{}, err
 	}
 	prev, err := parseRevision(since)
 	if err != nil {
@@ -123,31 +124,31 @@ func (f *forge) PullRequest(ctx context.Context, ref contracts.PullRequestRef, s
 	}
 	read, err := f.fetchPull(ctx, ref, prev.pull)
 	if err != nil {
-		return contracts.PullRequest{}, err
+		return forge.PullRequest{}, err
 	}
 	if !read.notModified {
 		return f.assemble(ctx, ref, read)
 	}
 	unchanged, err := f.unchangedSince(ctx, ref, prev)
 	if err != nil {
-		return contracts.PullRequest{}, err
+		return forge.PullRequest{}, err
 	}
 	if unchanged {
-		return contracts.PullRequest{}, contracts.ErrForgeNotModified
+		return forge.PullRequest{}, forge.ErrNotModified
 	}
 	return f.fullPull(ctx, ref)
 }
 
-func (f *forge) fullPull(ctx context.Context, ref contracts.PullRequestRef) (contracts.PullRequest, error) {
+func (f *account) fullPull(ctx context.Context, ref forge.PullRequestRef) (forge.PullRequest, error) {
 	read, err := f.fetchPull(ctx, ref, "")
 	if err != nil {
-		return contracts.PullRequest{}, err
+		return forge.PullRequest{}, err
 	}
 	return f.assemble(ctx, ref, read)
 }
 
-func (f *forge) unchangedSince(ctx context.Context, ref contracts.PullRequestRef, prev revisionState) (bool, error) {
-	if prev.head == (contracts.CommitSHA{}) {
+func (f *account) unchangedSince(ctx context.Context, ref forge.PullRequestRef, prev revisionState) (bool, error) {
+	if prev.head == (forge.CommitSHA{}) {
 		return false, nil
 	}
 	repo := ref.Repo()
@@ -171,18 +172,18 @@ func (f *forge) unchangedSince(ctx context.Context, ref contracts.PullRequestRef
 	return true, nil
 }
 
-func (f *forge) assemble(ctx context.Context, ref contracts.PullRequestRef, read pullRead) (contracts.PullRequest, error) {
+func (f *account) assemble(ctx context.Context, ref forge.PullRequestRef, read pullRead) (forge.PullRequest, error) {
 	pull, err := read.wire.toPullRequest(ref)
 	if err != nil {
-		return contracts.PullRequest{}, err
+		return forge.PullRequest{}, err
 	}
 	checks, err := f.readHeadChecks(ctx, ref.Repo(), pull.HeadSHA)
 	if err != nil {
-		return contracts.PullRequest{}, err
+		return forge.PullRequest{}, err
 	}
 	latest, reviews, err := f.readReviews(ctx, ref)
 	if err != nil {
-		return contracts.PullRequest{}, err
+		return forge.PullRequest{}, err
 	}
 	pull.Checks = checks.state
 	pull.LatestReview = latest
@@ -196,22 +197,22 @@ func (f *forge) assemble(ctx context.Context, ref contracts.PullRequestRef, read
 	return pull, nil
 }
 
-func (f *forge) OpenPullRequest(ctx context.Context, draft contracts.PullRequestDraft) (contracts.PullRequest, error) {
+func (f *account) OpenPullRequest(ctx context.Context, draft forge.PullRequestDraft) (forge.PullRequest, error) {
 	if err := f.checkRepo(draft.Repo); err != nil {
-		return contracts.PullRequest{}, err
+		return forge.PullRequest{}, err
 	}
 	payload, err := encodeJSON(pullCreateWire{Title: draft.Title, Head: draft.Head, Base: draft.Base, Body: draft.Body, Draft: draft.Draft})
 	if err != nil {
-		return contracts.PullRequest{}, err
+		return forge.PullRequest{}, err
 	}
 	spec := request{method: http.MethodPost, target: f.repoURL(draft.Repo, nil, "pulls"), body: payload}
-	var pull contracts.PullRequest
-	exchangeErr := f.exchange(ctx, spec, func(_ contracts.ForgeToken, resp *http.Response) error {
+	var pull forge.PullRequest
+	exchangeErr := f.exchange(ctx, spec, func(_ forge.Token, resp *http.Response) error {
 		var wire pullWire
 		if err := decodeJSON(resp.Body, &wire); err != nil {
 			return err
 		}
-		ref, err := contracts.NewPullRequestRef(draft.Repo, wire.Number)
+		ref, err := forge.NewPullRequestRef(draft.Repo, wire.Number)
 		if err != nil {
 			return fmt.Errorf("opened pull request: %w", err)
 		}

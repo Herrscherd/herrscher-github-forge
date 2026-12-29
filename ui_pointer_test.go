@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/ui"
 )
 
 var (
@@ -59,7 +59,7 @@ func arrayIndex(segment string, length int) (int, bool) {
 	return index, err == nil && index < length
 }
 
-func checkBlock(block *contracts.UIBlock, row any, emitted map[string]any) error {
+func checkBlock(block *ui.Block, row any, emitted map[string]any) error {
 	if block.Bind == nil {
 		return checkChildren(block, row, emitted)
 	}
@@ -75,7 +75,7 @@ func checkBlock(block *contracts.UIBlock, row any, emitted map[string]any) error
 	return nil
 }
 
-func checkChildren(block *contracts.UIBlock, row any, emitted map[string]any) error {
+func checkChildren(block *ui.Block, row any, emitted map[string]any) error {
 	for _, field := range block.Fields {
 		if err := resolvePointer(row, field.Path); err != nil {
 			return fmt.Errorf("field %q: %w", field.Path, err)
@@ -89,7 +89,7 @@ func checkChildren(block *contracts.UIBlock, row any, emitted map[string]any) er
 	return nil
 }
 
-func checkPointers(bundle contracts.UIBundle, emitted map[string]any) error {
+func checkPointers(bundle ui.Bundle, emitted map[string]any) error {
 	for index := range bundle.Declaration.Views {
 		view := &bundle.Declaration.Views[index]
 		if err := checkBlock(&view.Root, nil, emitted); err != nil {
@@ -112,10 +112,10 @@ func TestTheDeclaredPointersResolveInTheListingSample(t *testing.T) {
 func TestTheDeclaredPointersRefuseAWrongKey(t *testing.T) {
 	cases := []struct {
 		name   string
-		mutate func(*contracts.UIDeclaration)
+		mutate func(*ui.Declaration)
 	}{
-		{name: "name read under another case", mutate: func(d *contracts.UIDeclaration) { cardFields(d)[0].Path = "/Name" }},
-		{name: "name read under a key the listing does not emit", mutate: func(d *contracts.UIDeclaration) { cardFields(d)[0].Path = "/title" }},
+		{name: "name read under another case", mutate: func(d *ui.Declaration) { cardFields(d)[0].Path = "/Name" }},
+		{name: "name read under a key the listing does not emit", mutate: func(d *ui.Declaration) { cardFields(d)[0].Path = "/title" }},
 	}
 	emitted := listingValues(t)
 	for _, tc := range cases {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 const escapedCJK = `\u4e2d`
@@ -17,7 +18,7 @@ func actionsCheckRun(id int64, name, status, conclusion string) map[string]any {
 	return run
 }
 
-func checkNames(items []contracts.Check) []string {
+func checkNames(items []forge.Check) []string {
 	names := make([]string, 0, len(items))
 	for i := range items {
 		names = append(names, items[i].Name)
@@ -41,7 +42,7 @@ func TestChecksMapsCheckRunsAndStatuses(t *testing.T) {
 		statusFixture("ci/ok", "success"),
 	}
 	f := newFakeForge(t, fake)
-	page, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{})
+	page, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,10 +53,10 @@ func TestChecksMapsCheckRunsAndStatuses(t *testing.T) {
 	assertStatusesMapped(t, page.Items[4:])
 }
 
-func assertCheckRunsMapped(t *testing.T, items []contracts.Check) {
+func assertCheckRunsMapped(t *testing.T, items []forge.Check) {
 	t.Helper()
 	got := items[0]
-	if got.Status != contracts.CheckCompleted || got.Conclusion != contracts.ConclusionSuccess {
+	if got.Status != forge.CheckCompleted || got.Conclusion != forge.ConclusionSuccess {
 		t.Errorf("test check = %v %v", got.Status, got.Conclusion)
 	}
 	if got.Job == nil || got.Job.ID() != 99 || got.Job.Repo() != testRepo(t) {
@@ -65,30 +66,30 @@ func assertCheckRunsMapped(t *testing.T, items []contracts.Check) {
 		t.Errorf("test check commit or URL = %s %q", got.Commit, got.URL)
 	}
 	lint := items[1]
-	if lint.Status != contracts.CheckInProgress || lint.Job != nil {
+	if lint.Status != forge.CheckInProgress || lint.Job != nil {
 		t.Errorf("running non-Actions check = %v job %v", lint.Status, lint.Job)
 	}
 	if _, concluded := lint.Concluded(); concluded {
 		t.Error("a running check reports a conclusion")
 	}
-	if items[2].Status != contracts.CheckQueued {
+	if items[2].Status != forge.CheckQueued {
 		t.Errorf("waiting check status = %v, want queued", items[2].Status)
 	}
-	if got := items[3].Conclusion; got != contracts.ConclusionOther {
+	if got := items[3].Conclusion; got != forge.ConclusionOther {
 		t.Errorf("unknown completed conclusion = %v, want other", got)
 	}
 }
 
-func assertStatusesMapped(t *testing.T, items []contracts.Check) {
+func assertStatusesMapped(t *testing.T, items []forge.Check) {
 	t.Helper()
 	legacy := items[0]
-	if legacy.Name != "ci/legacy" || legacy.Status != contracts.CheckCompleted || legacy.Conclusion != contracts.ConclusionFailure {
+	if legacy.Name != "ci/legacy" || legacy.Status != forge.CheckCompleted || legacy.Conclusion != forge.ConclusionFailure {
 		t.Errorf("error status = %+v", legacy)
 	}
-	if items[1].Status != contracts.CheckInProgress {
+	if items[1].Status != forge.CheckInProgress {
 		t.Errorf("pending status = %v, want in progress", items[1].Status)
 	}
-	if items[2].Conclusion != contracts.ConclusionSuccess {
+	if items[2].Conclusion != forge.ConclusionSuccess {
 		t.Errorf("success status conclusion = %v", items[2].Conclusion)
 	}
 }
@@ -103,10 +104,10 @@ func TestChecksPagesThroughBothListings(t *testing.T) {
 	}
 	fake.statuses = []map[string]any{statusFixture("ci/a", "success"), statusFixture("ci/b", "success")}
 	f := newFakeForge(t, fake)
-	cursor := contracts.PageCursor("")
+	cursor := forge.PageCursor("")
 	var names []string
 	for _, want := range [][]string{{"r1", "r2"}, {"r3", "ci/a"}, {"ci/b"}} {
-		page, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{Limit: 2, Cursor: cursor})
+		page, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{Limit: 2, Cursor: cursor})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -131,14 +132,14 @@ func TestChecksDefaultLimitIsThirty(t *testing.T) {
 		fake.checkRuns = append(fake.checkRuns, checkRunFixture(int64(id+1), "job", "completed", "success"))
 	}
 	f := newFakeForge(t, fake)
-	first, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{})
+	first, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(first.Items) != defaultPageSize || first.Next != "30" {
 		t.Errorf("first page = %d checks, next %q; want %d and next 30", len(first.Items), first.Next, defaultPageSize)
 	}
-	last, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{Cursor: first.Next})
+	last, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{Cursor: first.Next})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,8 +151,8 @@ func TestChecksDefaultLimitIsThirty(t *testing.T) {
 func TestChecksRefusesBadCursorBeforeAnyRequest(t *testing.T) {
 	fake := openFake(t)
 	f := newFakeForge(t, fake)
-	for _, cursor := range []contracts.PageCursor{"-1", "x", "1.5"} {
-		if _, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{Cursor: cursor}); !errors.Is(err, errInvalidCursor) {
+	for _, cursor := range []forge.PageCursor{"-1", "x", "1.5"} {
+		if _, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{Cursor: cursor}); !errors.Is(err, errInvalidCursor) {
 			t.Errorf("cursor %q: err = %v, want errInvalidCursor", cursor, err)
 		}
 	}
@@ -163,13 +164,13 @@ func TestChecksRefusesBadCursorBeforeAnyRequest(t *testing.T) {
 func TestChecksRefusesBadLimitAndMissingCommit(t *testing.T) {
 	fake := openFake(t)
 	f := newFakeForge(t, fake)
-	if _, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{Limit: 101}); !errors.Is(err, contracts.ErrInvalidPageLimit) {
+	if _, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{Limit: 101}); !errors.Is(err, forge.ErrInvalidPageLimit) {
 		t.Errorf("limit 101: err = %v, want ErrInvalidPageLimit", err)
 	}
-	if _, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{Limit: -1}); !errors.Is(err, contracts.ErrInvalidPageLimit) {
+	if _, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{Limit: -1}); !errors.Is(err, forge.ErrInvalidPageLimit) {
 		t.Errorf("limit -1: err = %v, want ErrInvalidPageLimit", err)
 	}
-	if _, err := f.Checks(t.Context(), testRepo(t), contracts.CommitSHA{}, contracts.PageRequest{}); !errors.Is(err, errMissingCommit) {
+	if _, err := f.Checks(t.Context(), testRepo(t), forge.CommitSHA{}, forge.PageRequest{}); !errors.Is(err, errMissingCommit) {
 		t.Errorf("zero commit: err = %v, want errMissingCommit", err)
 	}
 	if got := len(fake.snapshot()); got != 0 {
@@ -182,8 +183,8 @@ func TestChecksForbiddenOnEitherListingIsReturned(t *testing.T) {
 		fake := openFake(t)
 		fake.fail[kind] = 403
 		f := newFakeForge(t, fake)
-		page, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{})
-		if !errors.Is(err, contracts.ErrForgeForbidden) {
+		page, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{})
+		if !errors.Is(err, forge.ErrForbidden) {
 			t.Errorf("endpoint %d refused: err = %v, want ErrForgeForbidden", kind, err)
 		}
 		if len(page.Items) != 0 {
@@ -210,7 +211,7 @@ func TestChecksRefusesListingOverTwentyPages(t *testing.T) {
 		fake.requestPageSize = 1
 		fillListing(fake)
 		f := newFakeForge(t, fake)
-		page, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{})
+		page, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{})
 		if !errors.Is(err, errTooManyPages) {
 			t.Errorf("%s over %d pages: err = %v, want errTooManyPages", name, maxListingPages, err)
 		}
@@ -224,7 +225,7 @@ func TestChecksMissingCommitIsNotFound(t *testing.T) {
 	fake := openFake(t)
 	fake.fail[endpointCheckRuns] = 404
 	f := newFakeForge(t, fake)
-	if _, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{}); !errors.Is(err, contracts.ErrForgeNotFound) {
+	if _, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{}); !errors.Is(err, forge.ErrNotFound) {
 		t.Fatalf("err = %v, want ErrForgeNotFound", err)
 	}
 }
@@ -232,7 +233,7 @@ func TestChecksMissingCommitIsNotFound(t *testing.T) {
 func TestCheckRunStatusReadsEveryWaitingState(t *testing.T) {
 	for _, text := range []string{"QUEUED", "REQUESTED", "WAITING", "PENDING"} {
 		got, err := checkRunStatus(text)
-		if err != nil || got != contracts.CheckQueued {
+		if err != nil || got != forge.CheckQueued {
 			t.Errorf("checkRunStatus(%q) = %v, %v; want queued", text, got, err)
 		}
 	}
@@ -242,7 +243,7 @@ func TestChecksRefusesUnknownCheckRunStatus(t *testing.T) {
 	fake := openFake(t)
 	fake.checkRuns = []map[string]any{checkRunFixture(1, "x", "bogus", "")}
 	f := newFakeForge(t, fake)
-	if _, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{}); !errors.Is(err, errUnexpectedValue) {
+	if _, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{}); !errors.Is(err, errUnexpectedValue) {
 		t.Fatalf("err = %v, want errUnexpectedValue for an unknown check run status", err)
 	}
 }
@@ -251,7 +252,7 @@ func TestChecksRefusesUnknownStatusState(t *testing.T) {
 	fake := openFake(t)
 	fake.statuses = []map[string]any{statusFixture("ci/new", "bogus")}
 	f := newFakeForge(t, fake)
-	if _, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{}); !errors.Is(err, errUnexpectedValue) {
+	if _, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{}); !errors.Is(err, errUnexpectedValue) {
 		t.Fatalf("err = %v, want errUnexpectedValue for an unknown status state", err)
 	}
 }
@@ -260,7 +261,7 @@ func TestChecksQuotesUnknownStateBoundedASCII(t *testing.T) {
 	fake := openFake(t)
 	fake.statuses = []map[string]any{statusFixture("ci/new", strings.Repeat("中", 100)+"TAIL")}
 	f := newFakeForge(t, fake)
-	_, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{})
+	_, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{})
 	if !errors.Is(err, errUnexpectedValue) {
 		t.Fatalf("err = %v, want errUnexpectedValue", err)
 	}
@@ -286,7 +287,7 @@ func TestChecksAgreesWithPullRequest(t *testing.T) {
 	}
 	fake.statuses = []map[string]any{statusFixture("ci/ok", "success")}
 	f := newFakeForge(t, fake)
-	page, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{})
+	page, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +295,7 @@ func TestChecksAgreesWithPullRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := contracts.SummarizeChecks(page.Items); pull.Checks != want || want == contracts.ChecksUnknown {
+	if want := forge.SummarizeChecks(page.Items); pull.Checks != want || want == contracts.ChecksUnknown {
 		t.Errorf("pull request checks = %v, the listing summarizes to %v", pull.Checks, want)
 	}
 }
@@ -308,7 +309,7 @@ func TestChecksCarryTheAppAndTheRunIDAsAttempt(t *testing.T) {
 	status["id"] = 5
 	fake.statuses = []map[string]any{status}
 	f := newFakeForge(t, fake)
-	page, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), contracts.PageRequest{})
+	page, err := f.Checks(t.Context(), testRepo(t), mustCommit(t), forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}

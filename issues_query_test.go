@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 	"github.com/Herrscherd/herrscher-contracts/forgetest"
 )
 
@@ -19,7 +19,7 @@ func timedIssuePayload(number int, updated time.Time) map[string]any {
 	return payload
 }
 
-func issueNumbers(items []contracts.Issue) []int {
+func issueNumbers(items []forge.Issue) []int {
 	numbers := make([]int, 0, len(items))
 	for index := range items {
 		numbers = append(numbers, items[index].Ref.Number())
@@ -27,9 +27,9 @@ func issueNumbers(items []contracts.Issue) []int {
 	return numbers
 }
 
-func mustForgeLogin(tb testing.TB, text string) contracts.ForgeLogin {
+func mustForgeLogin(tb testing.TB, text string) forge.Login {
 	tb.Helper()
-	login, err := contracts.ParseForgeLogin(text)
+	login, err := forge.ParseLogin(text)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestIssuesUpdatedSinceIncludesTheBoundAndWidensTheRequest(t *testing.T) {
 		})
 	})
 	f, _ := newTestForge(t, mux)
-	page, err := f.Issues(t.Context(), testRepo(t), contracts.IssueQuery{UpdatedSince: bound}, contracts.PageRequest{})
+	page, err := f.Issues(t.Context(), testRepo(t), forge.IssueQuery{UpdatedSince: bound}, forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestIssuesUpdatedSinceKeepsAnIssueUpdatedWithinTheBoundSecond(t *testing.T)
 		})
 	})
 	f, _ := newTestForge(t, mux)
-	page, err := f.Issues(t.Context(), testRepo(t), contracts.IssueQuery{UpdatedSince: bound}, contracts.PageRequest{})
+	page, err := f.Issues(t.Context(), testRepo(t), forge.IssueQuery{UpdatedSince: bound}, forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestIssuesWithoutUpdatedSinceSendsNoSince(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, []any{})
 	})
 	f, _ := newTestForge(t, mux)
-	if _, err := f.Issues(t.Context(), testRepo(t), contracts.IssueQuery{}, contracts.PageRequest{}); err != nil {
+	if _, err := f.Issues(t.Context(), testRepo(t), forge.IssueQuery{}, forge.PageRequest{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -102,8 +102,8 @@ func TestIssuesSendsTheMentionedLogin(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, []any{issuePayload(3, "open")})
 	})
 	f, _ := newTestForge(t, mux)
-	query := contracts.IssueQuery{Mentioned: mustForgeLogin(t, "octocat")}
-	page, err := f.Issues(t.Context(), testRepo(t), query, contracts.PageRequest{})
+	query := forge.IssueQuery{Mentioned: mustForgeLogin(t, "octocat")}
+	page, err := f.Issues(t.Context(), testRepo(t), query, forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,8 +121,8 @@ func TestIssuesSendsSortAndDirection(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, []any{})
 	})
 	f, _ := newTestForge(t, mux)
-	query := contracts.IssueQuery{Sort: contracts.IssueSortUpdated, Direction: contracts.SortAscending}
-	if _, err := f.Issues(t.Context(), testRepo(t), query, contracts.PageRequest{}); err != nil {
+	query := forge.IssueQuery{Sort: forge.IssueSortUpdated, Direction: forge.SortAscending}
+	if _, err := f.Issues(t.Context(), testRepo(t), query, forge.PageRequest{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -145,14 +145,14 @@ func TestIssuesFollowsEveryPageOfAListing(t *testing.T) {
 	})
 	f, _ := newTestForge(t, mux)
 	repo := testRepo(t)
-	first, err := f.Issues(t.Context(), repo, contracts.IssueQuery{}, contracts.PageRequest{Limit: 2})
+	first, err := f.Issues(t.Context(), repo, forge.IssueQuery{}, forge.PageRequest{Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := issueNumbers(first.Items); !slices.Equal(got, []int{1, 2}) || first.Next != "2" {
 		t.Fatalf("first page = %v next %q, want [1 2] next 2", got, first.Next)
 	}
-	second, err := f.Issues(t.Context(), repo, contracts.IssueQuery{}, contracts.PageRequest{Cursor: first.Next, Limit: 2})
+	second, err := f.Issues(t.Context(), repo, forge.IssueQuery{}, forge.PageRequest{Cursor: first.Next, Limit: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,16 +176,16 @@ func TestIssuesSinceAnswersNotModifiedForTheSameRead(t *testing.T) {
 	})
 	f, _ := newTestForge(t, mux)
 	repo := testRepo(t)
-	query := contracts.IssueQuery{Labels: []string{"bug"}}
-	first, err := f.IssuesSince(t.Context(), repo, query, contracts.PageRequest{}, "")
+	query := forge.IssueQuery{Labels: []string{"bug"}}
+	first, err := f.IssuesSince(t.Context(), repo, query, forge.PageRequest{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if first.Revision == "" {
 		t.Fatal("revision is empty, want the ETag of the read")
 	}
-	_, err = f.IssuesSince(t.Context(), repo, query, contracts.PageRequest{}, first.Revision)
-	if !errors.Is(err, contracts.ErrForgeNotModified) {
+	_, err = f.IssuesSince(t.Context(), repo, query, forge.PageRequest{}, first.Revision)
+	if !errors.Is(err, forge.ErrNotModified) {
 		t.Fatalf("err = %v, want ErrForgeNotModified", err)
 	}
 	if conditional.Load() != 1 {
@@ -210,17 +210,17 @@ func TestIssuesSinceReturnsTheNewRevisionWhenTheListingChanged(t *testing.T) {
 	})
 	f, _ := newTestForge(t, mux)
 	repo := testRepo(t)
-	query := contracts.IssueQuery{}
-	first, err := f.IssuesSince(t.Context(), repo, query, contracts.PageRequest{}, "")
+	query := forge.IssueQuery{}
+	first, err := f.IssuesSince(t.Context(), repo, query, forge.PageRequest{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	version.Store(1)
-	second, err := f.IssuesSince(t.Context(), repo, query, contracts.PageRequest{}, first.Revision)
+	second, err := f.IssuesSince(t.Context(), repo, query, forge.PageRequest{}, first.Revision)
 	if err != nil {
 		t.Fatalf("err = %v, want the changed listing", err)
 	}
-	etag, bound := contracts.IssueListingETag(second.Revision, repo, query, contracts.PageRequest{})
+	etag, bound := forge.IssueListingETag(second.Revision, repo, query, forge.PageRequest{})
 	if !bound || etag != `"v2"` {
 		t.Errorf("revision etag = %q bound %v, want \"v2\" bound to the read", etag, bound)
 	}
@@ -233,7 +233,7 @@ func TestIssuesMapsCreatedAndUpdatedAt(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, []any{timedIssuePayload(3, updated)})
 	})
 	f, _ := newTestForge(t, mux)
-	page, err := f.Issues(t.Context(), testRepo(t), contracts.IssueQuery{}, contracts.PageRequest{})
+	page, err := f.Issues(t.Context(), testRepo(t), forge.IssueQuery{}, forge.PageRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}

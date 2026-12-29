@@ -17,6 +17,7 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 	"github.com/Herrscherd/herrscher-contracts/forgetest"
 )
 
@@ -100,18 +101,18 @@ func feedRoutes(subscribe, stream http.HandlerFunc) http.Handler {
 	return mux
 }
 
-func feedForge(tb testing.TB, subscribe, stream http.HandlerFunc) *forge {
+func feedForge(tb testing.TB, subscribe, stream http.HandlerFunc) *account {
 	tb.Helper()
 	f, _ := newTestForge(tb, feedRoutes(subscribe, stream))
 	return f
 }
 
-func feedRef(tb testing.TB) contracts.PullRequestRef {
+func feedRef(tb testing.TB) forge.PullRequestRef {
 	tb.Helper()
 	return mustPullRef(tb, testRepo(tb))
 }
 
-func openFeed(ctx context.Context, tb testing.TB, f *forge) <-chan contracts.PullRequestSignal {
+func openFeed(ctx context.Context, tb testing.TB, f *account) <-chan forge.PullRequestSignal {
 	tb.Helper()
 	signals, err := f.PullRequestEvents(ctx, feedRef(tb))
 	if err != nil {
@@ -120,7 +121,7 @@ func openFeed(ctx context.Context, tb testing.TB, f *forge) <-chan contracts.Pul
 	return signals
 }
 
-func nextSignal(tb testing.TB, signals <-chan contracts.PullRequestSignal) contracts.PullRequestSignal {
+func nextSignal(tb testing.TB, signals <-chan forge.PullRequestSignal) forge.PullRequestSignal {
 	tb.Helper()
 	select {
 	case signal, open := <-signals:
@@ -131,10 +132,10 @@ func nextSignal(tb testing.TB, signals <-chan contracts.PullRequestSignal) contr
 	case <-time.After(testFeedWait):
 		tb.Fatal("no signal within the wait")
 	}
-	return contracts.PullRequestSignal{}
+	return forge.PullRequestSignal{}
 }
 
-func expectClosed(tb testing.TB, signals <-chan contracts.PullRequestSignal) {
+func expectClosed(tb testing.TB, signals <-chan forge.PullRequestSignal) {
 	tb.Helper()
 	select {
 	case signal, open := <-signals:
@@ -204,7 +205,7 @@ func (t *scriptedTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Header: header, Body: t.body, Request: req}, nil
 }
 
-func feedWithScript(tb testing.TB, body *scriptedBody) (*forge, *scriptedTransport) {
+func feedWithScript(tb testing.TB, body *scriptedBody) (*account, *scriptedTransport) {
 	tb.Helper()
 	f := feedForge(tb, subscribeCreated(tb, nil), streamScript(tb))
 	base := f.client.Transport
@@ -237,7 +238,7 @@ func (s *fakeSilence) Stop() bool {
 	return true
 }
 
-func silenceFrom(f *forge) *fakeSilence {
+func silenceFrom(f *account) *fakeSilence {
 	s := &fakeSilence{fire: make(chan time.Time, 1), resets: make(chan struct{}, 16)}
 	f.newSilenceTimer = func(time.Duration) silenceTimer { return s }
 	return s
@@ -254,14 +255,14 @@ func waitResets(tb testing.TB, resets <-chan struct{}, n int) {
 	}
 }
 
-func expectAtMostOneAfterCancel(tb testing.TB, signals <-chan contracts.PullRequestSignal) {
+func expectAtMostOneAfterCancel(tb testing.TB, signals <-chan forge.PullRequestSignal) {
 	tb.Helper()
 	if late := drainAfterCancel(tb, signals); late > 1 {
 		tb.Fatalf("%d signals arrived after cancellation, want at most 1 before the channel closes", late)
 	}
 }
 
-func drainAfterCancel(tb testing.TB, signals <-chan contracts.PullRequestSignal) int {
+func drainAfterCancel(tb testing.TB, signals <-chan forge.PullRequestSignal) int {
 	tb.Helper()
 	late := 0
 	deadline := time.After(testFeedWait)
@@ -295,9 +296,9 @@ func TestPullRequestEventsRefusedAtOpen(t *testing.T) {
 		refused bool
 		want    error
 	}{
-		{name: "forbidden with the preview message", status: http.StatusForbidden, body: testPreviewRefusal, refused: true, want: contracts.ErrFeedRefused},
-		{name: "not found with the preview message", status: http.StatusNotFound, body: testPreviewRefusal, refused: true, want: contracts.ErrFeedRefused},
-		{name: "forbidden with another message", status: http.StatusForbidden, body: `{"message":"Resource not accessible"}`, want: contracts.ErrForgeForbidden},
+		{name: "forbidden with the preview message", status: http.StatusForbidden, body: testPreviewRefusal, refused: true, want: forge.ErrFeedRefused},
+		{name: "not found with the preview message", status: http.StatusNotFound, body: testPreviewRefusal, refused: true, want: forge.ErrFeedRefused},
+		{name: "forbidden with another message", status: http.StatusForbidden, body: `{"message":"Resource not accessible"}`, want: forge.ErrForbidden},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -309,7 +310,7 @@ func TestPullRequestEventsRefusedAtOpen(t *testing.T) {
 			if signals != nil {
 				t.Fatal("PullRequestEvents returned a channel with the refusal")
 			}
-			if tc.refused && errors.Is(err, contracts.ErrForgeForbidden) {
+			if tc.refused && errors.Is(err, forge.ErrForbidden) {
 				t.Fatal("preview refusal also matches ErrForgeForbidden")
 			}
 		})
@@ -324,7 +325,7 @@ func TestPullRequestEventsRefusedOnGitHubEnterprise(t *testing.T) {
 	repo := mustRepo(t, "ghe.example.com/acme/widgets")
 	ref := mustPullRef(t, repo)
 	f := newForge(host, &fakeCreds{token: mustToken(t)}, endpoints{}, http.DefaultClient, fixedClock)
-	if _, err := f.PullRequestEvents(t.Context(), ref); !errors.Is(err, contracts.ErrFeedRefused) {
+	if _, err := f.PullRequestEvents(t.Context(), ref); !errors.Is(err, forge.ErrFeedRefused) {
 		t.Fatalf("PullRequestEvents error = %v, want ErrFeedRefused", err)
 	}
 }
@@ -343,12 +344,12 @@ func TestPullRequestEventsSendsEveryKindAndSkipsUnknownTypes(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	signals := openFeed(ctx, t, f)
 	defer cancel()
-	want := []contracts.PullRequestEventKind{
-		contracts.PullRequestReviewSubmitted,
-		contracts.PullRequestNewCommit,
-		contracts.PullRequestStateChanged,
-		contracts.PullRequestMergeConflict,
-		contracts.PullRequestChecksChanged,
+	want := []forge.PullRequestEventKind{
+		forge.PullRequestReviewSubmitted,
+		forge.PullRequestNewCommit,
+		forge.PullRequestStateChanged,
+		forge.PullRequestMergeConflict,
+		forge.PullRequestChecksChanged,
 	}
 	for _, kind := range want {
 		signal := nextSignal(t, signals)
@@ -377,7 +378,7 @@ func TestPullRequestEventsMergesKindsForLaggingReader(t *testing.T) {
 	waitBarrier(t, body.exhausted)
 	first := nextSignal(t, signals)
 	second := nextSignal(t, signals)
-	if first.Kind != contracts.PullRequestReviewSubmitted || second.Kind != contracts.PullRequestStateChanged {
+	if first.Kind != forge.PullRequestReviewSubmitted || second.Kind != forge.PullRequestStateChanged {
 		t.Fatalf("signals = %+v, %+v, want review then state once each", first, second)
 	}
 	last := nextSignal(t, signals)
@@ -395,7 +396,7 @@ func TestPullRequestEventsSilenceEndsWithTypedError(t *testing.T) {
 	signals := openFeed(ctx, t, f)
 	defer cancel()
 	first := nextSignal(t, signals)
-	if first.Kind != contracts.PullRequestStateChanged {
+	if first.Kind != forge.PullRequestStateChanged {
 		t.Fatalf("first signal = %+v, want state changed", first)
 	}
 	fired.fire <- time.Time{}
@@ -413,7 +414,7 @@ func TestPullRequestEventsServerCloseEndsWithError(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	signals := openFeed(ctx, t, f)
 	defer cancel()
-	if signal := nextSignal(t, signals); signal.Kind != contracts.PullRequestReviewSubmitted {
+	if signal := nextSignal(t, signals); signal.Kind != forge.PullRequestReviewSubmitted {
 		t.Fatalf("first signal = %+v, want review submitted", signal)
 	}
 	if last := nextSignal(t, signals); !errors.Is(last.Err, ErrFeedEnded) {
@@ -443,7 +444,7 @@ func TestPullRequestEventsRefusedMidStream(t *testing.T) {
 	signals := openFeed(ctx, t, f)
 	defer cancel()
 	last := nextSignal(t, signals)
-	if !errors.Is(last.Err, contracts.ErrFeedRefused) {
+	if !errors.Is(last.Err, forge.ErrFeedRefused) {
 		t.Fatalf("last signal = %+v, want ErrFeedRefused", last)
 	}
 	expectClosed(t, signals)
@@ -456,7 +457,7 @@ func TestPullRequestEventsCancellationEndsAfterAtMostOneSignal(t *testing.T) {
 	baseline := goroutineBaseline(f)
 	ctx, cancel := context.WithCancel(t.Context())
 	signals := openFeed(ctx, t, f)
-	if signal := nextSignal(t, signals); signal.Kind != contracts.PullRequestReviewSubmitted {
+	if signal := nextSignal(t, signals); signal.Kind != forge.PullRequestReviewSubmitted {
 		t.Fatalf("first signal = %+v, want review submitted", signal)
 	}
 	cancel()
@@ -464,12 +465,12 @@ func TestPullRequestEventsCancellationEndsAfterAtMostOneSignal(t *testing.T) {
 	assertNoLeak(t, f, baseline)
 }
 
-func goroutineBaseline(f *forge) int {
+func goroutineBaseline(f *account) int {
 	f.client.CloseIdleConnections()
 	return runtime.NumGoroutine()
 }
 
-func assertNoLeak(tb testing.TB, f *forge, baseline int) {
+func assertNoLeak(tb testing.TB, f *account, baseline int) {
 	tb.Helper()
 	deadline := time.Now().Add(testFeedWait)
 	for {
@@ -655,7 +656,7 @@ func TestPullRequestEventsIgnoresMalformedEvent(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	signals := openFeed(ctx, t, f)
 	defer cancel()
-	if signal := nextSignal(t, signals); signal.Err != nil || signal.Kind != contracts.PullRequestReviewSubmitted {
+	if signal := nextSignal(t, signals); signal.Err != nil || signal.Kind != forge.PullRequestReviewSubmitted {
 		t.Fatalf("first signal = %+v, want review submitted after the malformed event", signal)
 	}
 }
@@ -678,7 +679,7 @@ type fakeHeaderTimer struct {
 	fired   bool
 }
 
-func headerTimerFrom(f *forge) *fakeHeaderTimer {
+func headerTimerFrom(f *account) *fakeHeaderTimer {
 	timer := &fakeHeaderTimer{}
 	f.startHeaderTimer = func(_ time.Duration, expire func()) headerTimer {
 		timer.mu.Lock()
@@ -850,7 +851,7 @@ func TestPullRequestEventsHealthyFeedLongerThanHeaderWait(t *testing.T) {
 		t.Fatal("the header timer expired after the headers were received")
 	}
 	close(release)
-	if signal := nextSignal(t, signals); signal.Err != nil || signal.Kind != contracts.PullRequestReviewSubmitted {
+	if signal := nextSignal(t, signals); signal.Err != nil || signal.Kind != forge.PullRequestReviewSubmitted {
 		t.Fatalf("first signal = %+v, want review submitted with no error", signal)
 	}
 }

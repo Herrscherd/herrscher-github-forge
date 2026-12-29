@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 )
 
 func TestConnectionReportsAccountAndQuota(t *testing.T) {
@@ -24,7 +24,7 @@ func TestConnectionReportsAccountAndQuota(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Login != "octocat" || got.Source != contracts.TokenSourceSaved {
+	if got.Login != "octocat" || got.Source != forge.TokenSourceSaved {
 		t.Errorf("connection = %+v", got)
 	}
 	if len(got.Permissions) != 2 || got.Permissions[0] != "repo" || got.Permissions[1] != "read:org" {
@@ -39,14 +39,14 @@ func TestRepoAccessMapsPermissions(t *testing.T) {
 	tests := []struct {
 		name  string
 		perms map[string]bool
-		want  contracts.RepoPermission
+		want  forge.RepoPermission
 	}{
-		{name: "admin", perms: map[string]bool{"admin": true, "maintain": true, "push": true, "triage": true, "pull": true}, want: contracts.PermissionAdmin},
-		{name: "maintain", perms: map[string]bool{"maintain": true, "push": true, "pull": true}, want: contracts.PermissionMaintain},
-		{name: "write", perms: map[string]bool{"push": true, "pull": true}, want: contracts.PermissionWrite},
-		{name: "triage", perms: map[string]bool{"triage": true, "pull": true}, want: contracts.PermissionTriage},
-		{name: "read", perms: map[string]bool{"pull": true}, want: contracts.PermissionRead},
-		{name: "none", perms: make(map[string]bool), want: contracts.PermissionNone},
+		{name: "admin", perms: map[string]bool{"admin": true, "maintain": true, "push": true, "triage": true, "pull": true}, want: forge.PermissionAdmin},
+		{name: "maintain", perms: map[string]bool{"maintain": true, "push": true, "pull": true}, want: forge.PermissionMaintain},
+		{name: "write", perms: map[string]bool{"push": true, "pull": true}, want: forge.PermissionWrite},
+		{name: "triage", perms: map[string]bool{"triage": true, "pull": true}, want: forge.PermissionTriage},
+		{name: "read", perms: map[string]bool{"pull": true}, want: forge.PermissionRead},
+		{name: "none", perms: make(map[string]bool), want: forge.PermissionNone},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -70,7 +70,7 @@ func TestRepoAccessRefusesNestedNamespace(t *testing.T) {
 	var calls atomic.Int32
 	f, _ := newTestForge(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
 	nested := mustRepo(t, "github.com/acme/team/widgets")
-	if _, err := f.RepoAccess(t.Context(), nested); !errors.Is(err, contracts.ErrInvalidRepoRef) {
+	if _, err := f.RepoAccess(t.Context(), nested); !errors.Is(err, forge.ErrInvalidRepoRef) {
 		t.Fatalf("err = %v, want ErrInvalidRepoRef", err)
 	}
 	if calls.Load() != 0 {

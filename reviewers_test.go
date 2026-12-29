@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/forge"
 	"github.com/Herrscherd/herrscher-contracts/forgetest"
 )
 
@@ -62,7 +62,7 @@ func reviewersHandler(t *testing.T, reviewPages [][]any, requested, teams []any)
 	return mux
 }
 
-func listReviewers(t *testing.T, handler http.Handler) []contracts.PullRequestReviewer {
+func listReviewers(t *testing.T, handler http.Handler) []forge.PullRequestReviewer {
 	t.Helper()
 	f, _ := newTestForge(t, handler)
 	reviewers, err := f.PullRequestReviewers(t.Context(), mustPullRef(t, testRepo(t)))
@@ -72,7 +72,7 @@ func listReviewers(t *testing.T, handler http.Handler) []contracts.PullRequestRe
 	return reviewers
 }
 
-func reviewerStates(reviewers []contracts.PullRequestReviewer) []string {
+func reviewerStates(reviewers []forge.PullRequestReviewer) []string {
 	states := make([]string, 0, len(reviewers))
 	for _, reviewer := range reviewers {
 		states = append(states, reviewer.Account()+":"+reviewer.State().String())
@@ -295,7 +295,7 @@ func TestPullRequestReviewersPropagatesAForbiddenReviewsListing(t *testing.T) {
 	})
 	f, _ := newTestForge(t, mux)
 	reviewers, err := f.PullRequestReviewers(t.Context(), mustPullRef(t, testRepo(t)))
-	if !errors.Is(err, contracts.ErrForgeForbidden) {
+	if !errors.Is(err, forge.ErrForbidden) {
 		t.Errorf("error = %v, want ErrForgeForbidden: a reviewer list is not degraded to empty", err)
 	}
 	if reviewers != nil {
@@ -331,7 +331,7 @@ func TestPullRequestReviewersOfAMissingPullRequestIsNotFound(t *testing.T) {
 	})
 	f, _ := newTestForge(t, mux)
 	_, err := f.PullRequestReviewers(t.Context(), mustPullRef(t, testRepo(t)))
-	if !errors.Is(err, contracts.ErrForgeNotFound) {
+	if !errors.Is(err, forge.ErrNotFound) {
 		t.Errorf("error = %v, want ErrForgeNotFound", err)
 	}
 }
